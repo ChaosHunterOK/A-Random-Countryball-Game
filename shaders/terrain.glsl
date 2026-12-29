@@ -1,3 +1,7 @@
+#ifdef GL_ES
+precision highp float;
+#endif
+
 extern vec3 cameraPosition;
 extern vec4 cameraRotation;
 //xy = precomputed (f/aspect, f)

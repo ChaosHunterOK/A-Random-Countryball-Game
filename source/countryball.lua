@@ -150,7 +150,11 @@ end
 function countryball.onNetworkData(data)
     if not data then return end
     if data.sys == "leave" then
-        if data.id ~= nil then countryball.remotePlayers[data.id] = nil end
+        if data.id ~= nil then
+            countryball.remotePlayers[data.id] = nil
+            countryball.remotePlayers[tostring(data.id)] = nil
+            countryball.remotePlayers[tonumber(data.id) or -1] = nil
+        end
         return
     end
     if data.id == nil then return end
