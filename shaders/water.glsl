@@ -2,11 +2,11 @@
 precision highp float;
 #endif
 
-extern vec3 cameraPosition;
-extern vec4 cameraRotation;
-extern vec2 cameraProjection;
-extern float time;
-extern vec2 uvOffset;
+uniform vec3 cameraPosition;
+uniform vec4 cameraRotation;
+uniform vec2 cameraProjection;
+uniform float time;
+uniform vec2 uvOffset;
 
 const float NEAR = 0.1;
 const float FAR = 100.0;

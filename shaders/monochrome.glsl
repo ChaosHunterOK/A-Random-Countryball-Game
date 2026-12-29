@@ -2,10 +2,10 @@
 precision highp float;
 #endif
 
-extern vec3 cameraPosition;
-extern vec4 cameraRotation;
-extern vec2 cameraProjection;
-extern bool useTerrainProjection;
+uniform vec3 cameraPosition;
+uniform vec4 cameraRotation;
+uniform vec2 cameraProjection;
+uniform float useTerrainProjection;
 
 const float NEAR = 0.1;
 const float FAR = 100.0;
@@ -13,7 +13,7 @@ const float CLIP_A = (FAR + NEAR) / (FAR - NEAR);
 const float CLIP_B = (2.0 * FAR * NEAR) / (FAR - NEAR);
 
 vec4 position(mat4 transform_projection, vec4 vertex_position) {
-    if (!useTerrainProjection) {
+    if (useTerrainProjection < 0.5) {
         return transform_projection * vertex_position;
     }
 

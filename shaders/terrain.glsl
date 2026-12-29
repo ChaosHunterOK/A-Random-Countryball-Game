@@ -2,10 +2,11 @@
 precision highp float;
 #endif
 
-extern vec3 cameraPosition;
-extern vec4 cameraRotation;
+uniform vec3 cameraPosition;
+uniform vec4 cameraRotation;
 //xy = precomputed (f/aspect, f)
-extern vec2 cameraProjection;
+uniform vec2 cameraProjection;
+
 const float NEAR = 0.1;
 const float FAR = 100.0;
 const float CLIP_A = (FAR + NEAR) / (FAR - NEAR);

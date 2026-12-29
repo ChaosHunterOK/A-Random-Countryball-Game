@@ -5,9 +5,9 @@ local MobileUI = {
     isMobile = love.system.getOS() == "Android" or love.system.getOS() == "iOS",
 }
 
-MobileUI.joy_thing = lg.newImage("image/ui/mobile/joy_thing.png")
+MobileUI.joy = lg.newImage("image/ui/mobile/joy_thing.png")
 MobileUI.button = lg.newImage("image/ui/mobile/button.png")
-MobileUI.joy = lg.newImage("image/ui/mobile/joy.png") --realized this was called a knob
+MobileUI.joy_thing = lg.newImage("image/ui/mobile/joy.png") --realized this was called a knob
 MobileUI.jump = lg.newImage("image/ui/mobile/jump.png")
 MobileUI.destroy = lg.newImage("image/ui/mobile/destroy.png")
 MobileUI.place = lg.newImage("image/ui/mobile/place.png")
@@ -35,11 +35,11 @@ local function layout()
         joyY = h - joySize * 0.82,
         joySize = joySize,
         buttons = {
-            {action = "destroy", x = w - size * 1.08, y = h - size * 2.55},
-            {action = "place", x = w - size * 1.08, y = h - size * 1.35},
-            {action = "jump", x = w - size * 2.35, y = h - size * 1.18},
+            {action = "destroy", x = w - size * 1.08, y = h - size * 2.75},
+            {action = "place", x = w - size * 2.65, y = h - size * 1.25},
+            {action = "jump", x = w - size * 1.08, y = h - size * 1.35, size = size * 1.75},
         },
-        buttonSize = size,
+        buttonSize = size * 1.2,
     }
 end
 
@@ -47,7 +47,8 @@ local function actionAt(x, y)
     local positions = layout()
     for _, button in ipairs(positions.buttons) do
         local dx, dy = x - button.x, y - button.y
-        if dx * dx + dy * dy <= (positions.buttonSize * 0.68) ^ 2 then
+        local buttonSize = button.size or positions.buttonSize
+        if dx * dx + dy * dy <= (buttonSize * 0.68) ^ 2 then
             return button.action
         end
     end
@@ -204,16 +205,16 @@ function MobileUI.draw()
     lg.push("all")
     lg.setColor(1, 1, 1, 0.72)
     lg.draw(MobileUI.joy, positions.joyX, positions.joyY, 0, positions.joySize / MobileUI.joy:getWidth(), positions.joySize / MobileUI.joy:getHeight(), MobileUI.joy:getWidth() * 0.5, MobileUI.joy:getHeight() * 0.5)
-    local knobSize = positions.joySize * 0.48
+    local knobSize = positions.joySize * 0.3
     local knobX = positions.joyX + joystickX * positions.joySize * 0.34
     local knobY = positions.joyY + joystickY * positions.joySize * 0.34
     lg.draw(MobileUI.joy_thing, knobX, knobY, 0, knobSize / MobileUI.joy_thing:getWidth(), knobSize / MobileUI.joy_thing:getHeight(), MobileUI.joy_thing:getWidth() * 0.5, MobileUI.joy_thing:getHeight() * 0.5)
 
     for _, button in ipairs(positions.buttons) do
-        local size = positions.buttonSize
+        local size = button.size or positions.buttonSize
         lg.draw(MobileUI.button, button.x, button.y, 0, size / MobileUI.button:getWidth(), size / MobileUI.button:getHeight(), MobileUI.button:getWidth() * 0.5, MobileUI.button:getHeight() * 0.5)
         local icon = actionImages[button.action]
-        local iconSize = size * 0.62
+        local iconSize = size * 0.4
         lg.draw(icon, button.x, button.y, 0, iconSize / icon:getWidth(), iconSize / icon:getHeight(), icon:getWidth() * 0.5, icon:getHeight() * 0.5)
     end
     lg.pop()
