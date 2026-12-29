@@ -272,9 +272,32 @@ R.prop = ModAPI.defineRegistry("prop", {
 })
 
 R.recipe = ModAPI.defineRegistry("recipe")
-R.structure = ModAPI.defineRegistry("structure")
 R.toolType = ModAPI.defineRegistry("toolType")
 R.toolMaterial = ModAPI.defineRegistry("toolMaterial")
+R.mob = ModAPI.defineRegistry("mob", {
+    worldReset = true,
+    validate = function(id, def)
+        if type(def) ~= "table" then return false, "mob definition must be a table" end
+        if def.maxHealth ~= nil and type(def.maxHealth) ~= "number" then return false, "maxHealth must be a number" end
+        if def.spawnWeight ~= nil and type(def.spawnWeight) ~= "number" then return false, "spawnWeight must be a number" end
+        return true
+    end,
+    transform = function(id, def)
+        resolveAssetField(def, "img")
+        def.id = id
+        def.maxHealth = def.maxHealth or 1
+        def.speed = def.speed or 1
+        def.wanderRadius = def.wanderRadius or 4
+        def.spawnWeight = def.spawnWeight or 1
+        def.spawnBiomes = def.spawnBiomes or {}
+        def.rewards = def.rewards or {}
+        return def
+    end,
+})
+R.age = ModAPI.defineRegistry("age")
+R.fuel = ModAPI.defineRegistry("fuel")
+R.smeltRecipe = ModAPI.defineRegistry("smeltRecipe")
+R.firingRecipe = ModAPI.defineRegistry("firingRecipe")
 R.terrainLayer = ModAPI.defineRegistry("terrainLayer", {
     mirror = nil, ordered = true, worldReset = true,
 })
@@ -321,7 +344,6 @@ function ModAPI.registerProp(id, def)
 end
 
 function ModAPI.registerRecipe(id, def)     return R.recipe:register(id, def, ModAPI.currentModId) end
-function ModAPI.registerStructure(id, def)  return R.structure:register(id, def, ModAPI.currentModId) end
 function ModAPI.registerToolType(id, def)
     if type(def) == "number" then def = { power = def } end
     return R.toolType:register(id, def, ModAPI.currentModId)
@@ -329,6 +351,46 @@ end
 function ModAPI.registerToolMaterial(id, def)
     if type(def) == "number" then def = { power = def } end
     return R.toolMaterial:register(id, def, ModAPI.currentModId)
+end
+function ModAPI.registerMob(id, def)
+    if type(id) ~= "string" or type(def) ~= "table" then
+        warn("registerMob invalid args:", id)
+        return
+    end
+    return R.mob:register(id, def, ModAPI.currentModId)
+end
+function ModAPI.registerAge(id, def)
+    if type(id) ~= "string" or type(def) ~= "table" then
+        warn("registerAge invalid args:", id)
+        return
+    end
+    return R.age:register(id, def, ModAPI.currentModId)
+end
+function ModAPI.registerFuel(id, value)
+    if type(id) ~= "string" or type(value) ~= "number" then
+        warn("registerFuel needs a string id and number value:", id)
+        return
+    end
+    return R.fuel:register(id, { value = value }, ModAPI.currentModId)
+end
+function ModAPI.registerSmeltRecipe(id, def)
+    if type(id) ~= "string" or type(def) ~= "table" then
+        warn("registerSmeltRecipe invalid args:", id)
+        return
+    end
+    return R.smeltRecipe:register(id, def, ModAPI.currentModId)
+end
+function ModAPI.registerFiringRecipe(id, def)
+    if type(id) ~= "string" then
+        warn("registerFiringRecipe needs a string id:", id)
+        return
+    end
+    if type(def) == "string" then def = { output = def } end
+    if type(def) ~= "table" or type(def.output) ~= "string" then
+        warn("registerFiringRecipe needs an output:", id)
+        return
+    end
+    return R.firingRecipe:register(id, def, ModAPI.currentModId)
 end
 
 function ModAPI.registerTerrainLayer(fn)
@@ -575,6 +637,7 @@ ModAPI.tweens = require("source.utils.tweens")
 ModAPI.lib3d = require("source.projectile.lib3d")
 ModAPI.json = require("source.utils.dkjson")
 ModAPI.transition = require("source.utils.transition")
+ModAPI.audio = require("source.audio")
 
 function ModAPI.areDependenciesMet(deps)
     deps = ensureTable(deps)
@@ -656,6 +719,7 @@ local function buildEnv(modPath, modId)
         json = ModAPI.json,
         tweens = ModAPI.tweens,
         transition = ModAPI.transition,
+        audio = ModAPI.audio,
         asset = function(p) return ModAPI.asset(p, modPath) end,
         image = function(p) return ModAPI.image(p, modPath) end,
         storage = function() return ModAPI.storage(modId) end,

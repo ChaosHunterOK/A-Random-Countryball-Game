@@ -27,8 +27,8 @@ end
 
 function Cursor.load()
     Cursor.anim["idle"] = {
-        lg.newImage("image/cursor/1.png"),
-        lg.newImage("image/cursor/2.png")
+        lg.newImage("image/ui/cursor/1.png"),
+        lg.newImage("image/ui/cursor/2.png")
     }
 end
 

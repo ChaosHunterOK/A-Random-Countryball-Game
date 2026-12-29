@@ -5,8 +5,8 @@ local countryball = require "source.countryball"
 local hungerBar = {
     hunger = countryball.hunger or 5,
     maxHunger = countryball.maxHunger or 5,
-    food = lg.newImage("image/bar/food.png"),
-    food_empty = lg.newImage("image/bar/food_empty.png"),
+    food = lg.newImage("image/ui/bar/food.png"),
+    food_empty = lg.newImage("image/ui/bar/food_empty.png"),
     x = 20,
     y = 110,
     scale = 0.5,
@@ -14,7 +14,7 @@ local hungerBar = {
     changeFlash = 0,
     lastHunger = nil,
     bounceTimer = 0,
-    bar = lg.newImage("image/bar/bar.png"),
+    bar = lg.newImage("image/ui/bar/bar.png"),
 }
 
 function hungerBar:setHunger(value)

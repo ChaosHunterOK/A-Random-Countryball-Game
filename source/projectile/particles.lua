@@ -90,7 +90,7 @@ function Particles.spawnSmoke(img, x, y, z, lifetime, speedX, speedY, speedZ, sc
         rotation = math.random() * math.pi * 2,
         rotSpeed = (math.random() - 0.5) * 4,
 
-        alpha = alpha or 1
+        alpha = alpha == nil and 1 or alpha
     })
 end
 
@@ -108,7 +108,7 @@ function Particles.spawnBurst(img, x, y, z, count, opts)
     local lifeMax = opts.lifetimeMax or 1.2
     local scaleMin = opts.scaleMin or 0.15
     local scaleMax = opts.scaleMax or 0.35
-    local alpha = opts.alpha or 1
+    local alpha = opts.alpha == nil and 1 or opts.alpha
 
     for i = 1, count do
         local theta = math.random() * math.pi * 2
@@ -219,7 +219,7 @@ function Particles.spawnFire(img, x, y, z, lifetime, scale, alpha)
         startScale = scale or 1,
         endScale = (scale or 1) * 0.6,
 
-        alpha = alpha or 1
+        alpha = alpha == nil and 1 or alpha
     })
 end
 
@@ -240,7 +240,7 @@ end
 function Particles.drawFire(drawFunc)
     for _, p in ipairs(Particles.fireParticles) do
         local t = p.life / p.maxLife
-        local alpha = p.alpha * (1 - t)
+        local alpha = p.alpha * t
         local img = p.img
         if type(img) == "table" then
             local frameIndex = math.floor((1 - t) * #img) + 1

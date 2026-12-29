@@ -3,6 +3,7 @@ local lg = love.graphics
 local knapping_recipes = require("source.hud.recipes.knapping")
 local Progression = require("source.progression")
 local tweens = require("source.utils.tweens")
+local ModAPI = require("source.api.mod")
 
 local Knap = {}
 
@@ -14,10 +15,32 @@ Knap.bgAlpha = 0
 Knap.gridSize = 25
 Knap.slots = {}
 Knap.craftedItem = nil
-Knap.invBar = lg.newImage("image/bar/inv.png")
-Knap.stoneSlot = lg.newImage("image/bar/stone.png")
-Knap.outputBar = lg.newImage("image/bar/give.png")
+Knap.fragments = {}
+Knap.invBar = lg.newImage("image/ui/bar/inv.png")
+Knap.stoneSlot = lg.newImage("image/ui/bar/stone.png")
+Knap.stoneFragment = lg.newImage("image/ui/bar/stone_fragment.png")
+Knap.outputBar = lg.newImage("image/ui/bar/give.png")
 Knap.recipes = knapping_recipes.recipes
+
+function Knap:spawnFragments(x, y, scale)
+    for i = 1, 7 do
+        local lifetime = 0.7 + math.random() * 0.3
+        local angle = math.random() * math.pi * 2
+        local speed = (90 + math.random() * 110) * scale
+        self.fragments[#self.fragments + 1] = {
+            x = x + (math.random() - 0.5) * 8 * scale,
+            y = y + (math.random() - 0.5) * 8 * scale,
+            vx = math.cos(angle) * speed,
+            vy = math.sin(angle) * speed - 45 * scale,
+            gravity = 500 * scale,
+            rotation = math.random() * math.pi * 2,
+            rotSpeed = (math.random() - 0.5) * 18,
+            life = lifetime,
+            maxLife = lifetime,
+            scale = scale * (0.65 + math.random() * 0.3)
+        }
+    end
+end
 
 function Knap:animateToOpen(open)
     tweens.cancelProperty(self, "anim")
@@ -44,6 +67,18 @@ end
 
 function Knap:update(dt)
     self.craftedItem = self:checkRecipe()
+    for i = #self.fragments, 1, -1 do
+        local fragment = self.fragments[i]
+        fragment.life = fragment.life - dt
+        fragment.vy = fragment.vy + fragment.gravity * dt
+        fragment.x = fragment.x + fragment.vx * dt
+        fragment.y = fragment.y + fragment.vy * dt
+        fragment.rotation = fragment.rotation + fragment.rotSpeed * dt
+
+        if fragment.life <= 0 then
+            table.remove(self.fragments, i)
+        end
+    end
 end
 
 function Knap:draw(inventory, itemTypes)
@@ -86,6 +121,13 @@ function Knap:draw(inventory, itemTypes)
         local t = tweens.easeInOutQuad(self.anim)
         lg.draw(itemImg, outputX + slotW/2, outputY + slotH/2,0, scale*t, scale*t, itemImg:getWidth()/2, itemImg:getHeight()/2)
     end
+
+    for _, fragment in ipairs(self.fragments) do
+        local alpha = fragment.life / fragment.maxLife
+        lg.setColor(1, 1, 1, alpha)
+        lg.draw(self.stoneFragment, fragment.x, fragment.y, fragment.rotation, fragment.scale, fragment.scale, self.stoneFragment:getWidth()/2, self.stoneFragment:getHeight()/2)
+    end
+    lg.setColor(1, 1, 1, 1)
 end
 
 function Knap:mousepressed(mx, my, btn, inventory, itemTypes, ItemsModule, countryball)
@@ -126,6 +168,7 @@ function Knap:mousepressed(mx, my, btn, inventory, itemTypes, ItemsModule, count
            my >= y and my <= y + slotH then
 
             if self.slots[i] then
+                self:spawnFragments(x + slotW/2, y + slotH/2, scale)
                 self.slots[i] = nil
             end
             return
@@ -134,7 +177,12 @@ function Knap:mousepressed(mx, my, btn, inventory, itemTypes, ItemsModule, count
 end
 
 function Knap:checkRecipe()
-    for _, recipe in ipairs(self.recipes) do
+    local recipes = {}
+    for _, recipe in ipairs(self.recipes) do recipes[#recipes + 1] = recipe end
+    for _, recipe in ipairs(ModAPI.list("recipe")) do
+        if recipe.category == "knapping" then recipes[#recipes + 1] = recipe end
+    end
+    for _, recipe in ipairs(recipes) do
         local ok = true
 
         for i = 1, 25 do

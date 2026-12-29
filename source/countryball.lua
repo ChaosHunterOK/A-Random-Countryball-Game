@@ -160,7 +160,21 @@ function countryball.onNetworkData(data)
         rp = {frameTimer = 0, frameIndex = 1}
         countryball.remotePlayers[data.id] = rp
     end
-    rp.x, rp.y, rp.z = data.x, data.y, data.z
+    --i
+    --rp.x, rp.y, rp.z = data.x, data.y, data.z
+
+    --never knew multiplayer would fuck up this shit
+    rp.targetX = tonumber(data.x)
+    rp.targetY = tonumber(data.y)
+    rp.targetZ = tonumber(data.z)
+    if rp.targetX and rp.targetY and rp.targetZ then
+        if rp.x == nil then rp.x, rp.y, rp.z = rp.targetX, rp.targetY, rp.targetZ end
+        if rp.prevX == nil then
+            rp.prevX, rp.prevY, rp.prevZ = rp.x, rp.y, rp.z
+        else
+            rp.prevX, rp.prevY, rp.prevZ = rp.x, rp.y, rp.z
+        end
+    end
     rp.flip = data.flip or false
     rp.animation = data.anim or "idle"
     rp.skin = data.skin or "default"
@@ -170,6 +184,12 @@ end
 function countryball.updateRemotePlayers(dt)
     local now = love.timer.getTime()
     for id, rp in pairs(countryball.remotePlayers) do
+        if rp.targetX and rp.targetY and rp.targetZ then
+            local amount = math.min(1, dt * 12)
+            rp.x = rp.x + (rp.targetX - rp.x) * amount
+            rp.y = rp.y + (rp.targetY - rp.y) * amount
+            rp.z = rp.z + (rp.targetZ - rp.z) * amount
+        end
         local skinImages = countryball.getSkinImages(rp.skin)
         rp.currentFrame = getFrames(skinImages, rp.animation, dt, rp)
         if rp.lastUpdate and now - rp.lastUpdate > 10 then

@@ -1,7 +1,6 @@
-local ffi = require "ffi"
 local love = require "love"
 local lg = love.graphics
-local min, sin, floor = math.min, math.sin, math.floor
+local min, max, sin, floor = math.min, math.max, math.sin, math.floor
 
 local proj = (...) and (...):match("^(.*%.)[^%.]*$") or "source.projectile.map.generation."
 local Verts = require("source.projectile.verts")
@@ -30,6 +29,14 @@ local function getBandTexture(tile, bandIndex, materials, fallbackTex)
     local matName = sub and sub[bandIndex]
     if not matName then matName = "stone" end
     return materials[matName] or fallbackTex
+end
+
+local function setQuadCoords(x1, y1, z1, x2, y2, z2, x3, y3, z3, x4, y4, z4)
+    local q1, q2, q3, q4 = QUAD[1], QUAD[2], QUAD[3], QUAD[4]
+    q1[1], q1[2], q1[3] = x1, y1, z1
+    q2[1], q2[2], q2[3] = x2, y2, z2
+    q3[1], q3[2], q3[3] = x3, y3, z3
+    q4[1], q4[2], q4[3] = x4, y4, z4
 end
 
 function Terrain.beginFrame(ctx)
@@ -83,6 +90,9 @@ function Terrain.emit(tile, ctx, dx, dy, dz, ty)
             wallBottom = Underwater.getBedHeight(nb)
             waterSurfaceY = Underwater.getSurfaceHeight(nb)
             needsWall = (topY - wallBottom) >= MIN_WALL_HEIGHT
+        elseif nb.dugBlocks then
+            wallBottom = 0
+            needsWall = topY >= MIN_WALL_HEIGHT
         else
             wallBottom = nb.height or 0
             needsWall = (topY - wallBottom) >= MIN_WALL_HEIGHT
@@ -106,12 +116,7 @@ function Terrain.emit(tile, ctx, dx, dy, dz, ty)
                 local yBot1 = yTop1 - bandHeight
                 local yBot2 = yTop2 - bandHeight
 
-                utils.setQuadVerts(QUAD, 
-                    {sx1, yTop1, sz1}, 
-                    {sx2, yTop2, sz2}, 
-                    {sx2, yBot2, sz2}, 
-                    {sx1, yBot1, sz1}
-                )
+                setQuadCoords(sx1, yTop1, sz1, sx2, yTop2, sz2, sx2, yBot2, sz2, sx1, yBot1, sz1)
 
                 local wallCenterX = (sx1 + sx2) * 0.5
                 local wallCenterY = (avgTop + (avgTop - bandHeight)) * 0.5
@@ -210,7 +215,7 @@ end
 local function writeQuad(tex, bucket, batch, q)
     if batch.quadCount >= batch.capacity then
         local grown = newBatch(batch.capacity * 2)
-        ffi.copy(grown.ptr, batch.ptr, batch.quadCount * 4 * VERT_SIZE)
+        Verts.copyVertexData(grown.ptr, batch.ptr, batch.quadCount * 4)
         grown.quadCount = batch.quadCount
         Verts.batches[tex][bucket] = grown
         batch = grown
@@ -317,7 +322,6 @@ function Terrain.draw(mesh, shaderOverride, camera)
         glcompat.enable(glcompat.GL_CULL_FACE)
         glcompat.cullFace(glcompat.GL_BACK)
     end
-    lg.setColor(1, 1, 1, 1)
     local previousShader = lg.getShader()
     local shader = shaderOverride or Terrain.shader
     if shader then

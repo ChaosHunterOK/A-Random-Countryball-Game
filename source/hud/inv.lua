@@ -12,7 +12,7 @@ Inventory.slotTargets = {}
 Inventory.slotTimers = {}
 Inventory.animDuration = 0.3
 Inventory.selectedSlot = 1
-Inventory.invBar = lg.newImage("image/bar/inv.png")
+Inventory.invBar = lg.newImage("image/ui/bar/inv.png")
 Inventory.heldItem = nil
 Inventory.heldCount = 0
 Inventory.heldDurability = nil
@@ -275,12 +275,13 @@ function Inventory:mousepressed(mx, my, button, itemTypes, crafting)
                     end
                 end
             end
-            break
+            return true
         end
     end
+    return false
 end
 
-function Inventory:mousereleased(mx, my, button, itemsModule, countryball, crafting)
+function Inventory:mousereleased(mx, my, button, itemsModule, countryball, crafting, station)
     if button ~= 1 or not self.heldItem then return end
 
     local scaleX = lg.getWidth() / 1000
@@ -324,9 +325,26 @@ function Inventory:mousereleased(mx, my, button, itemsModule, countryball, craft
             break
         end
     end
+    local lastStationPress = station and station.lastMousePress
+    if station then station.lastMousePress = nil end
+    local releasedOnPressedStationSlot = lastStationPress
+        and lastStationPress.button == button
+        and lastStationPress.x == mx
+        and lastStationPress.y == my
+
+    if releasedOnPressedStationSlot then
+        self.dragging = false
+        return
+    end
+    if not insideInventory and station and station.open then
+        if station:mousepressed(mx, my, 1, self, itemsModule and itemsModule.itemTypes or {}) then
+            self.dragging = false
+            return
+        end
+    end
     if not insideInventory and crafting and crafting.open then
         if crafting.mousepressed then
-            crafting:mousepressed(mx, my, 1, self, itemsModule and itemsModule.itemTypes or {}, itemsModule)
+            crafting:mousepressed(mx, my, 1, self, itemsModule and itemsModule.itemTypes or {}, itemsModule, countryball)
             if not self.heldItem or self.heldCount == 0 then
                 self:clearHeld()
                 self.dragging = false

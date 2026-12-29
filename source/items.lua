@@ -35,14 +35,16 @@ local baseItems = {
     green_apple = item("food/green_apple.png", 10, true),
     yellow_apple = item("food/yellow_apple.png", 10, true),
     barrel_cactus_fruit = item("food/barrel_cactus_fruit.png", 20, true),
+    wild_potato = item("food/wild_potato.png", 10, true),
+    kapok = item("food/kapok.png", 15, true),
 
     amorphous = item("amorphous.png", 1),
     bituminous_coal = item("bituminous_coal.png", 20, false, {material = "coal"}),
     flint = item("flint.png", 20),
     iron_raw = item("iron_raw.png", 20),
     map = item("map.png", 1),
-    oak = item("oak.png", 50),
     paper = item("paper.png", 50),
+    paper_written = item("paper_written.png", 50),
     phenocrysts = item("phenocrysts.png", 10),
     porphyry = item("porphyry.png", 20),
     ruby = item("ruby.png", 5),
@@ -55,7 +57,13 @@ local baseItems = {
     stone = item("stone.png", 50, false, {material = "stone"}),
     dark_stone = item("dark_stone.png", 50, false, {material = "stone"}),
     pumice = item("pumice.png", 35, false, {material = "stone"}),
-    wood_planks = item("wood.png", 50, false, {material = "wood"}),
+
+    oak_planks = item("wood/oak/plank.png", 50, false, {material = "wood"}),
+    oak_log = item("wood/oak/log.png", 50, false, {material = "wood"}),
+    acacia_planks = item("wood/acacia/plank.png", 50, false, {material = "wood"}),
+    acacia_log = item("wood/acacia/log.png", 50, false, {material = "wood"}),
+    kapok_planks = item("wood/kapok/plank.png", 50, false, {material = "wood"}),
+    kapok_log = item("wood/kapok/log.png", 50, false, {material = "wood"}),
 
     anthracite_coal = item("anthracite_coal.png", 20, false, {material = "coal"}),
     lignite_coal = item("lignite_coal.png", 20, false, {material = "coal"}),
@@ -65,6 +73,7 @@ local baseItems = {
     gravel = item("gravel.png", 50),
     apple_seed = item("seeds/apple.png", 50),
     barrel_cactus_seed = item("seeds/barrel_cactus.png", 50),
+    kapok_seed = item("seeds/kapok.png", 50),
     nail = item("nail.png", 50),
     porcini_mushroom = item("porcini_mushroom.png", 30),
     lily_pad = item("lily_pad.png", 40),
@@ -99,13 +108,13 @@ local baseItems = {
 
     ruby_pickaxe = item("pickaxe_type/iron.png", 2, false, {durability = 60, toolType = "pickaxe", material = "ruby"}),
 
-    clay_bowl = item("pottery/bowl.png", 4, false, {material = "ceramic"}),
-    clay_pot = item("pottery/pot.png", 2, false, {material = "ceramic"}),
-    clay_brick = item("pottery/brick.png", 50, false, {material = "ceramic"}),
-    clay_furnace_brick = item("pottery/furnace_brick.png", 20, false, {material = "ceramic"}),
-    clay_plate = item("pottery/plate.png", 10, false, {material = "ceramic"}),
-    clay_cup = item("pottery/cup.png", 8, true, {material = "ceramic"}),
-    clay_jar = item("pottery/jar.png", 2, false, {material = "ceramic"}),
+    bowl = item("pottery/ceramic/bowl.png", 4, false, {material = "ceramic"}),
+    pot = item("pottery/ceramic/pot.png", 2, false, {material = "ceramic"}),
+    brick = item("pottery/ceramic/brick.png", 50, false, {material = "ceramic"}),
+    furnace_brick = item("pottery/ceramic/furnace_brick.png", 20, false, {material = "ceramic"}),
+    plate = item("pottery/ceramic/plate.png", 10, false, {material = "ceramic"}),
+    cup = item("pottery/ceramic/cup.png", 8, true, {material = "ceramic"}),
+    jar = item("pottery/ceramic/jar.png", 2, false, {material = "ceramic"}),
 
     copper_ore = item("copper.png", 20),
     copper_ingot = item("copper_ingot.png", 20, false, {material = "copper"}),
@@ -131,20 +140,20 @@ local baseItems = {
 
     --lumber
     log_pile = item("log_pile.png", 20, false, {material = "wood"}),
-    clay_bowl_unfired = item("pottery/bowl.png", 4, false, {material = "clay"}),
-    clay_pot_unfired = item("pottery/pot.png", 2, false, {material = "clay"}),
-    clay_brick_unfired = item("pottery/brick.png", 50, false, {material = "clay"}),
-    clay_furnace_brick_unfired = item("pottery/furnace_brick.png", 20, false, {material = "clay"}),
-    clay_plate_unfired = item("pottery/plate.png", 10, false, {material = "clay"}),
-    clay_cup_unfired = item("pottery/cup.png", 8, false, {material = "clay"}),
-    clay_jar_unfired = item("pottery/jar.png", 2, false, {material = "clay"}),
+    clay_bowl = item("pottery/clay/bowl.png", 4, false, {material = "clay"}),
+    clay_pot = item("pottery/clay/pot.png", 2, false, {material = "clay"}),
+    clay_brick = item("pottery/clay/brick.png", 50, false, {material = "clay"}),
+    clay_furnace_brick = item("pottery/clay/furnace_brick.png", 20, false, {material = "clay"}),
+    clay_plate = item("pottery/clay/plate.png", 10, false, {material = "clay"}),
+    clay_cup = item("pottery/clay/cup.png", 8, false, {material = "clay"}),
+    clay_jar = item("pottery/clay/jar.png", 2, false, {material = "clay"}),
     --fire
     fire_pit = itemAbs("image/structures/fire_pit.png", 5),
     pit_kiln = itemAbs("image/structures/pit_kiln.png", 5),
 }
 
 local baseToolTypes = {
-    axe = 1.75, pickaxe = 2.05, shovel = 2, knife = 2.5, hammer = 1.5,
+    axe = 1.75, pickaxe = 2.05, shovel = 2, knife = 2.5, hammer = 1.5, hoe = 1.2
 }
 local baseToolMaterials = {
     stone = 1.1, flint = 1.15, pumice = 1.05, iron = 1.3, ruby = 1.5,
@@ -328,20 +337,30 @@ registerBaseContent()
 rebuild()
 
 local itemsOnGround = {}
+local onDrop, onRemove
 
 local function dropItem(x, y, z, itemType, count, durability, velocityY)
-    itemsOnGround[#itemsOnGround + 1] = {
+    local droppedItem = {
         x = x, y = y, z = z,
         type = itemType,
         count = count or 1,
         durability = durability,
         velocityY = velocityY or 0,
     }
-    ModAPI.emit("onItemDrop", itemsOnGround[#itemsOnGround])
+    itemsOnGround[#itemsOnGround + 1] = droppedItem
+    ModAPI.emit("onItemDrop", droppedItem)
+    if onDrop then onDrop(droppedItem) end
+    return droppedItem
 end
 
 local function removeItem(index)
-    table.remove(itemsOnGround, index)
+    local removedItem = table.remove(itemsOnGround, index)
+    if removedItem and onRemove then onRemove(removedItem) end
+    return removedItem
+end
+
+local function setSyncHandlers(dropHandler, removeHandler)
+    onDrop, onRemove = dropHandler, removeHandler
 end
 
 local function getItemImage(itemType)
@@ -391,6 +410,7 @@ return {
     itemsOnGround = itemsOnGround,
     dropItem = dropItem,
     removeItem = removeItem,
+    setSyncHandlers = setSyncHandlers,
     getItemImage = getItemImage,
     getItemDef = getItemDef,
     getStackLimit = getStackLimit,

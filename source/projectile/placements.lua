@@ -17,8 +17,15 @@ local baseRules = {
     granite = {durability = 5, bestTool = "pickaxe", requiresTool = true, placeable = true},
     dark_stone = {durability = 5, bestTool = "pickaxe", requiresTool = true, placeable = true},
     dirt = {durability = 2, bestTool = "shovel", placeable = true},
-    oak = {durability = 4, bestTool = "axe", placeable = true},
+    oak_log = {durability = 4, bestTool = "axe", placeable = true},
+    oak_planks = {durability = 4, bestTool = "axe", placeable = true},
+    acacia_log = {durability = 4, bestTool = "axe", placeable = true},
+    acacia_planks = {durability = 4, bestTool = "axe", placeable = true},
+    kapok_log = {durability = 4, bestTool = "axe", placeable = true},
+    kapok_planks = {durability = 4, bestTool = "axe", placeable = true},
     wood_planks = {durability = 3, bestTool = "axe", placeable = true},
+    fire_pit = {durability = 4, placeable = true},
+    pit_kiln = {durability = 4, placeable = true},
     phenocryst = {placeable = true},
     waterSmall = {unbreakable = true},
     waterMedium = {unbreakable = true},
@@ -122,7 +129,7 @@ shapeRegistry:register("wall", wallCorners, nil)
 local function getPanelCorners(x, y, z, mode, yaw)
     local shape = shapeRegistry:get(mode or "floor")
     if not shape then shape = floorCorners end
-    return shape(x, y, z, yaw)
+    return shape(x, y, z)
 end
 Placements.getPanelCorners = getPanelCorners
 function Placements.findAttachment(x, y, z)
@@ -163,6 +170,41 @@ function Placements.resolvePlacement(hitX, hitY, hitZ)
     return hitX, hitY, hitZ, Placements.pendingMode, Placements.pendingYaw, false
 end
 
+local collisionCache = {}
+
+function Placements.getCollisionBlocks()
+    for i = 1, #collisionCache do collisionCache[i] = nil end
+
+    for i, p in ipairs(Placements.placed) do
+        local corners = getPanelCorners(p.x, p.y, p.z, p.mode or "floor", p.yaw or 0)
+        local minX, minY, minZ = math.huge, math.huge, math.huge
+        local maxX, maxY, maxZ = -math.huge, -math.huge, -math.huge
+
+        for _, c in ipairs(corners) do
+            minX = math.min(minX, c[1])
+            minY = math.min(minY, c[2])
+            minZ = math.min(minZ, c[3])
+            maxX = math.max(maxX, c[1])
+            maxY = math.max(maxY, c[2])
+            maxZ = math.max(maxZ, c[3])
+        end
+
+        local w = math.max(maxX - minX, 0.1)
+        local h = math.max(maxY - minY, 0.1)
+        local d = math.max(maxZ - minZ, 0.1)
+        local block = collisionCache[i] or {}
+        block.x = minX
+        block.y = minY
+        block.z = minZ
+        block.w = w
+        block.h = h
+        block.d = d
+        collisionCache[i] = block
+    end
+
+    return collisionCache
+end
+
 function Placements.place(x, y, z, type, mode, yaw)
     local block = {
         x = x, y = y, z = z,
@@ -196,9 +238,12 @@ function Placements.generate(camera, renderDistanceSq)
             blockEntry.x, blockEntry.y, blockEntry.z = b.x, b.y, b.z
             blockEntry.type = b.type
             blockEntry.texture = b.texture
+            blockEntry.mode = b.mode
+            blockEntry.yaw = b.yaw
             blockEntry.faces = blockEntry.faces or {}
 
             local corners = getPanelCorners(b.x, b.y, b.z, b.mode or "floor", b.yaw or 0)
+            blockEntry.corners = corners
             local c1, c2, c3, c4 = corners[1], corners[2], corners[3], corners[4]
 
             local v1x, v1y = camera:project3D(c1[1], c1[2], c1[3])

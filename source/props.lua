@@ -34,12 +34,12 @@ local destroyParticleOpts = {
 }
 
 local baseIds = {
-    "tree", "acacia", "rock", "mini_rock", "iron_ore", "bush", "bush_hot",
-    "buttonbush", "barrel_cactus", "bush_cold", "porphyry_rock",
-    "mini_porphyry_rock", "dark_rock", "pumice_rock", "flint_ore",
-    "amorphous_ore", "dead_sapling", "anthracite_ore", "bituminous_ore",
-    "lignite_ore", "ruby_ore", "cycad", "arundo", "tulpin",
-    "porcini_mushroom", "lily_pad",
+    "tree", "acacia", "kapok_tree", "rock", "mini_rock", "iron_ore", "bush",
+    "wild_potato", "bush_hot", "buttonbush", "barrel_cactus", "bush_cold",
+    "porphyry_rock", "mini_porphyry_rock", "dark_rock", "pumice_rock",
+    "flint_ore", "amorphous_ore", "native_copper", "dead_sapling",
+    "anthracite_ore", "bituminous_ore", "lignite_ore", "ruby_ore",
+    "cycad", "arundo", "tulpin", "porcini_mushroom", "balbal", "lily_pad"
 }
 
 local im = "image/"
@@ -50,25 +50,36 @@ local occupiedTiles = {}
 local nextPropId = 1
 
 local treeStages = {
-    { name = "planted", img = im.."plants/tree/planted.png", growTime = 20 },
+    { name = "planted", img = im.."planted.png", growTime = 20 },
     { name = "sprout",  img = im.."plants/tree/sprout.png",  growTime = 30 },
     { name = "sapling", img = im.."plants/tree/sapling.png", growTime = 40 }
+}
+
+local wildPotatoStages = {
+    { name = "planted", img = im.."planted.png", growTime = 20 },
+    { name = "sprout",  img = im.."plants/wild_potato/sprout.png", growTime = 30 },
 }
 
 local defaultPropDefs = {
     {
         img = im.."plants/tree/tree.png", cutImg = im.."plants/tree_cut.png",
-        maxHealth = 10, name = "Tree", bestTool = "axe", isTree = true,
-        rewards = { {item = "oak", count = {3, 7}} },
+        maxHealth = 10, name = "Apple Tree", bestTool = "axe", isTree = true,
+        rewards = { {item = "oak_log", count = {3, 7}} },
         extraDrops = { {item = "stick", chance = 0.5}, {item = "apple", chance = 0.1}, {item = "green_apple", chance = 0.1}, {item = "yellow_apple", chance = 0.1} },
         spawnOn = {"grassNormal", "grassCold"}, scale = {1.5, 1.6},
     },
     {
         img = im.."plants/acacia.png", cutImg = im.."plants/tree_cut.png",
         maxHealth = 10, name = "Acacia Tree", bestTool = "axe", isTree = true,
-        rewards = { {item = "oak", count = {3, 7}} },
+        rewards = { {item = "acacia_log", count = {3, 7}} },
         extraDrops = { {item = "stick", chance = 0.5} },
         spawnOn = {"grassHot"}, scale = {1.7, 1.8},
+    },
+    {
+        name = "Kapok Tree", bestTool = "axe", maxHealth = 15, isTall = true,
+        rewards = { {item = "kapok_log", count = {3, 7} } }, spawnOn = {"grassRainforest"},
+        extraDrops = { {item = "stick", chance = 0.5}, {item = "kapok", chance = 0.1} },  isTree = true,
+        imgBottom = im.."plants/kapok/bottom.png", imgMiddle = im.."plants/kapok/middle.png", imgTop = im.."plants/kapok/top.png", cutImg = im.."plants/tree_cut.png"
     },
     {
         img = im.."rocks/rock.png", maxHealth = 25, name = "Rock", bestTool = "pickaxe", 
@@ -76,7 +87,7 @@ local defaultPropDefs = {
     },
     {
         img = im.."rocks/mini_rock.png", maxHealth = 5, name = "Mini Rock", bestTool = "pickaxe", 
-        rewards = { {item = "stone", count = {1, 1}} }, spawnOn = {"grassCold", "grassHot", "grassNormal", "grassRainforest", "stone"}
+        rewards = { {item = "stone", count = {1, 1}} }, spawnOn = {"grassCold", "grassHot", "grassNormal", "grassRainforest", "grassSteppe", "stone"}
     },
     {
         img = im.."ore_type/iron.png", maxHealth = 32, name = "Iron Ore", bestTool = "pickaxe",
@@ -85,6 +96,10 @@ local defaultPropDefs = {
     {
         img = im.."plants/bush.png", maxHealth = 2, name = "Bush", bestTool = "knife", 
         rewards = { {item = "leaf", count = {3, 6}} }, spawnOn = {"grassNormal"}
+    },
+    {
+        img = im.."plants/wild_potato/wild_potato.png", maxHealth = 2, name = "Wild Potato", bestTool = "knife",
+        rewards = { {item = "wild_potato", count = {3, 6}} }, spawnOn = {"grassNormal", "grassSteppe", "grassHot"}
     },
     {
         img = im.."plants/bush_hot.png", maxHealth = 2, name = "Hot Bush", bestTool = "knife", 
@@ -126,6 +141,10 @@ local defaultPropDefs = {
         img = im.."ore_type/amorphous.png", maxHealth = 34, name = "Amorphous Ore", bestTool = "pickaxe", spawnOn = {"stone", "stone_dark"}
     },
     {
+        img = im.."ore_type/copper.png", maxHealth = 6, name = "Native Copper", bestTool = "pickaxe", spawnOn = {"grass"},
+        rewards = { {item = "copper", count = {1, 2}} }, radius = 0.5,
+    },
+    {
         img = im.."plants/dead_sapling.png", maxHealth = 5, name = "Dead Sapling", bestTool = "axe",
         rewards = { {item = "stick", count = {2, 5}}, {item = "oak", count = {0, 2}} }, spawnOn = {"sandNormal", "sandGypsum"}
     },
@@ -161,6 +180,10 @@ local defaultPropDefs = {
     {
         img = im.."plants/porcini_mushroom.png", maxHealth = 2, name = "Porcini Mushroom", bestTool = "knife",
         rewards = { {item = "porcini_mushroom", count = {1, 1}} }, spawnOn = {"grassNormal"}, scale = {0.6, 0.8}
+    },
+    {
+        img = im.."structures/balbal.png", maxHealth = 25, name = "Balbal", bestTool = "pickaxe",
+        rewards = { {item = "stone", count = {3, 5}} }, spawnOn = {"grassSteppe"}
     },
     {
         img = im.."plants/lily_pad.png", maxHealth = 3, weight = 2, name = "Lily Pad", bestTool = "knife",
@@ -233,7 +256,7 @@ local function rebuildPropTypes()
             if t then
                 if p.isCut then
                     p.img = t.cutImgObj
-                elseif p.type ~= "growingTree" then
+                elseif p.type ~= "growingTree" and p.type ~= "growingWildPotato" then
                     p.img = t.imgObj
                 end
             end
@@ -257,7 +280,7 @@ local function getPropType(prop)
     return nil
 end
 
-local appleSeedTiles = {grassNormal = true, grassHot = true, grassCold = true, dirt = true, farmland = true}
+local plantableTiles = {grassNormal = true, grassHot = true, grassCold = true, dirt = true, farmland = true}
 local CHUNK_SIZE = 5
 local CHUNK_RADIUS_SQ = 4 * 4
 
@@ -269,13 +292,25 @@ local function makeSurfaceMesh()
     }, 4, "fan", "dynamic")
 end
 
-local function drawSurProp(prop, img)
+local function drawSurProp(prop, img, drawWorldQuad)
     if not img then return end
     local scale = prop.scale or 1
     local halfW, halfD = 0.38 * scale, 0.28 * scale
     local topY = prop.y + (prop.surfaceOffset or 0.08)
     local bottomY = topY - 0.03
     local px, pz = prop.x, prop.z
+
+    if drawWorldQuad then
+        local corners = {
+            {px - halfW, bottomY, pz - halfD},
+            {px + halfW, bottomY, pz - halfD},
+            {px + halfW, topY, pz + halfD},
+            {px - halfW, topY, pz + halfD},
+        }
+        drawWorldQuad(corners, img)
+        drawWorldQuad(corners, img, false, 1, true)
+        return
+    end
 
     local x1, y1 = camera:project3D(px - halfW, bottomY, pz - halfD)
     local x2, y2 = camera:project3D(px + halfW, bottomY, pz - halfD)
@@ -400,22 +435,32 @@ local function spawnProps(num, mapWidth, mapDepth, getTileAt)
     end
 end
 
-local function plantAppleSeed(tile, x, z)
+local function plantCrop(tile, x, z, growingType, stages)
     if not tile or not tile.textureName then return false end
     if ModAPI.runHooks("onPlantSeed", tile, x, z) == true then return true end
-    if not appleSeedTiles[tile.textureName] then return false end
+    if not plantableTiles[tile.textureName] then return false end
 
     local key = utils.tileKey(x, z)
     if occupiedTiles[key] then return false end
     occupiedTiles[key] = true
 
-    local stageImg = resolveImage(treeStages[1].img)
-    props[#props + 1] = {
-        id = nextPropId, type = "growingTree", stage = 1, growTimer = treeStages[1].growTime,
-        x = floor(x) + 0.5, z = floor(z) + 0.5, y = tile.height, img = stageImg
+    local stageImg = resolveImage(stages[1].img)
+    local prop = {
+        id = nextPropId, type = growingType, stage = 1, growTimer = stages[1].growTime,
+        x = floor(x) + 0.5, z = floor(z) + 0.5, y = tile.height, img = stageImg,
+        playerPlaced = true,
     }
+    props[#props + 1] = prop
     nextPropId = nextPropId + 1
     return true
+end
+
+local function plantAppleSeed(tile, x, z)
+    return plantCrop(tile, x, z, "growingTree", treeStages)
+end
+
+local function plantWildPotato(tile, x, z)
+    return plantCrop(tile, x, z, "growingWildPotato", wildPotatoStages)
 end
 
 local function clearProps()
@@ -430,13 +475,15 @@ local function loadSavedProps(savedProps)
 
     for i = 1, #savedProps do
         local p = savedProps[i]
-        if p.type == "growingTree" then
+        if p.type == "growingTree" or p.type == "growingWildPotato" then
+            local stages = (p.type == "growingWildPotato") and wildPotatoStages or treeStages
             local stage = p.stage or 1
-            local stageData = treeStages[stage]
+            local stageData = stages[stage]
             local prop = {
-                id = p.id or nextPropId, type = "growingTree", stage = stage,
+                id = p.id or nextPropId, type = p.type, stage = stage,
                 growTimer = p.growTimer or (stageData and stageData.growTime or 0),
                 x = p.x, y = p.y, z = p.z, img = stageData and resolveImage(stageData.img), scale = p.scale or 1,
+                playerPlaced = p.playerPlaced,
             }
             nextPropId = max(nextPropId, prop.id + 1)
             props[#props + 1] = prop
@@ -449,10 +496,11 @@ local function loadSavedProps(savedProps)
                     id = p.id or nextPropId, typeIndex = idx, typeId = t.typeId,
                     x = p.x, y = p.y, z = p.z, health = p.health or t.maxHealth, maxHealth = p.maxHealth or t.maxHealth,
                     shakeTimer = p.shakeTimer or 0, shakeOffsetX = p.shakeOffsetX or 0, shakeOffsetY = p.shakeOffsetY or 0,
-                    length = p.length, isCut = p.isCut, scale = p.scale or 1, baseY = p.baseY or p.y,
+                    length = p.length, isCut = p.isCut == true or p.isCut == 1, scale = p.scale or 1, baseY = p.baseY or p.y,
                     bobTimer = p.bobTimer or 0, bobAmount = p.bobAmount or 0, radius = p.radius or 0.75,
                     surfaceOffset = p.surfaceOffset or 0, isWaterSurface = p.isWaterSurface,
-                    img = p.isCut and t.cutImgObj or t.imgObj,
+                    playerPlaced = p.playerPlaced,
+                    img = (p.isCut == true or p.isCut == 1) and t.cutImgObj or t.imgObj,
                 }
                 nextPropId = max(nextPropId, prop.id + 1)
                 props[#props + 1] = prop
@@ -472,25 +520,27 @@ local function updateProps(dt)
         if p.isWaterSurface then
             p.bobTimer = (p.bobTimer or 0) + dt * 1.4
             p.y = (p.baseY or p.y) + sin(p.bobTimer) * (p.bobAmount or 0.03)
-        elseif p.type == "growingTree" then
+        elseif p.type == "growingTree" or p.type == "growingWildPotato" then
             p.growTimer = p.growTimer - dt
             if p.growTimer <= 0 then
                 local nextStage = p.stage + 1
-                local stageData = treeStages[nextStage]
+                local stages = (p.type == "growingWildPotato") and wildPotatoStages or treeStages
+                local stageData = stages[nextStage]
                 if stageData then
                     p.stage = nextStage
                     p.img = resolveImage(stageData.img)
                     p.growTimer = stageData.growTime
                 else
-                    local treeDef = propRegistry:get("tree") or propTypes[1]
-                    local treeIdx = (treeDef and treeDef.id and propIndexById[treeDef.id]) or 1
+                    local finalType = (p.type == "growingWildPotato") and "wild_potato" or "tree"
+                    local finalDef = propRegistry:get(finalType) or propTypes[1]
+                    local finalIdx = (finalDef and finalDef.id and propIndexById[finalDef.id]) or 1
                     props[i] = {
-                        typeIndex = treeIdx, typeId = treeDef and treeDef.id or "tree",
+                        id = p.id, typeIndex = finalIdx, typeId = finalDef and finalDef.id or finalType,
                         x = p.x, z = p.z, y = p.y,
-                        health = treeDef and treeDef.maxHealth or 10,
-                        maxHealth = treeDef and treeDef.maxHealth or 10,
+                        health = finalDef and finalDef.maxHealth or 10,
+                        maxHealth = finalDef and finalDef.maxHealth or 10,
                         shakeTimer = 0, shakeOffsetX = 0, shakeOffsetY = 0,
-                        img = treeDef and treeDef.imgObj or treeCutImg,
+                        img = finalDef and finalDef.imgObj or treeCutImg, playerPlaced = p.playerPlaced,
                     }
                 end
             end
@@ -515,7 +565,7 @@ end
 
 local MAX_RENDER_DIST_SQ = 35 * 35
 
-local function drawProps(propList, drawWithStencil)
+local function drawProps(propList, drawWithStencil, drawWorldQuad)
     local cx, cz = countryball.x, countryball.z
     local pixelToWorldY = 0.0075
     local camChunkX = floor(camera.x / CHUNK_SIZE)
@@ -534,10 +584,10 @@ local function drawProps(propList, drawWithStencil)
 
             if t and t.customDraw then
                 t.customDraw(prop, drawWithStencil)
-            elseif prop.type == "growingTree" then
+            elseif prop.type == "growingTree" or prop.type == "growingWildPotato" then
                 drawWithStencil(prop.x, prop.y - 0.04, prop.z, prop.img, false, pScale, pScale)
             elseif t and t.surface then
-                drawSurProp(prop, prop.img or t.imgObj)
+                drawSurProp(prop, prop.img or t.imgObj, drawWorldQuad)
             elseif t then
                 if t.isTall then
                     drawWithStencil(prop.x, prop.y - 0.04, prop.z, t.imgBottomObj, false, pScale, pScale)
@@ -568,7 +618,7 @@ local function drawProps(propList, drawWithStencil)
                     topY = prop.y + (t.h or 0) * pixelToWorldY * pScale
                 end
 
-                if topY and prop.type ~= "growingTree" then
+                if topY and prop.type ~= "growingTree" and prop.type ~= "growingWildPotato" then
                     local sx, sy, z = camera:project3D(prop.x, topY, prop.z)
                     if sx and sy and z > 0 then
                         local barScale = (1 / z) * 6
@@ -577,11 +627,13 @@ local function drawProps(propList, drawWithStencil)
                         local bx = sx - barW * 0.5 + (prop.shakeOffsetX or 0) * barScale
                         local by = sy - 4 * barScale + (prop.shakeOffsetY or 0) * barScale
 
+                            lg.push("all")
+                            lg.setDepthMode("always", false)
                         lg.setColor(0, 0, 0, 1)
                         lg.rectangle("fill", bx, by, barW, barH)
                         lg.setColor(1 - healthRatio, healthRatio, 0)
                         lg.rectangle("fill", bx + barScale, by + barScale, (barW - 2 * barScale) * healthRatio, barH - 2 * barScale)
-                        lg.setColor(1, 1, 1, 1)
+                            lg.pop()
                     end
                 end
             end
@@ -687,6 +739,7 @@ local function handleMousePressed(mx, my)
                                 end
                                 Particles.spawnBurst(debrisImg, prop.x, prop.y + 0.5, prop.z, 10, t.destroyParticleOpts or destroyParticleOpts)
                                 table.remove(props, i)
+                                if prop.x and prop.z then occupiedTiles[utils.tileKey(prop.x, prop.z)] = nil end
                                 wasRemoved = true
                             end
                         end
@@ -752,6 +805,7 @@ local function applyNetworkRemove(id)
     local debrisImg = prop.img or (t and (t.imgObj or t.imgBottomObj))
     Particles.spawnBurst(debrisImg, prop.x, prop.y + 0.5, prop.z, 10, (t and t.destroyParticleOpts) or destroyParticleOpts)
     table.remove(props, i)
+    if prop.x and prop.z then occupiedTiles[utils.tileKey(prop.x, prop.z)] = nil end
 end
 
 return {
@@ -761,11 +815,13 @@ return {
     handleMousePressed = handleMousePressed,
     updateCactusContact = updateCactusContact,
     plantAppleSeed = plantAppleSeed,
+    plantWildPotato = plantWildPotato,
     loadSavedProps = loadSavedProps,
     clearProps = clearProps,
     applyNetworkHit = applyNetworkHit,
     applyNetworkRemove = applyNetworkRemove,
     props = props,
     treeStages = treeStages,
-    appleSeedTiles = appleSeedTiles,
+    wildPotatoStages = wildPotatoStages,
+    plantableTiles = plantableTiles,
 }

@@ -1,4 +1,5 @@
-local ffi = require "ffi"
+local ffiOk, ffi = pcall(require, "ffi")
+if not ffiOk then ffi = nil end
 local love = require "love"
 local night = require "source.projectile.night_cycle"
 local utils = require "source.utils.utils"
@@ -8,9 +9,11 @@ local floor = math.floor
 local MODNAME = ...
 local proj = "source.projectile.map.generation." or (MODNAME and MODNAME:match("^(.*%.)[^%.]*$"))
 
-ffi.cdef[[
-    typedef struct {float x, y, z, u, v; uint8_t r, g, b, a;} TerrainVert;
-]]
+if ffi then
+    ffi.cdef[[
+        typedef struct {float x, y, z, u, v; uint8_t r, g, b, a;} TerrainVert;
+    ]]
+end
 
 local Verts = {}
 Verts.meshPool = {}
@@ -26,7 +29,7 @@ Verts.VFORMAT = {
     {"VertexTexCoord", "float", 2},
     {"VertexColor", "byte", 4},
 }
-Verts.VERT_SIZE = ffi.sizeof("TerrainVert")
+Verts.VERT_SIZE = ffi and ffi.sizeof("TerrainVert") or 36
 
 local toByte = utils.toByte
 
@@ -57,6 +60,13 @@ function Verts.sendCameraUniforms(shader, camera)
 end
 
 function Verts.newVertexData(vertexCount)
+    if not ffi then
+        local vertices = {}
+        for i = 1, vertexCount do
+            vertices[i] = {0, 0, 0, 0, 0, 0, 0, 0, 0}
+        end
+        return vertices, vertices
+    end
     local data = love.data.newByteData(vertexCount * Verts.VERT_SIZE)
     local ptrOk, ptr = pcall(function() return ffi.cast("TerrainVert*", data:getFFIPointer()) end)
     if not ptrOk then
@@ -71,21 +81,39 @@ function Verts.writeQuadVerts(ptr, base, q, defaultAlpha)
     local br = q.brightness
     local r, g, b, a = toByte(br[1]), toByte(br[2]), toByte(br[3]), toByte(q.alpha or defaultAlpha)
 
-    local p0 = ptr[base]
-    p0.x, p0.y, p0.z, p0.u, p0.v = v[0], v[1], v[2], uv.u, uv.v
-    p0.r, p0.g, p0.b, p0.a = r, g, b, a
+    if ffi then
+        local p0 = ptr[base]
+        p0.x, p0.y, p0.z, p0.u, p0.v = v[0], v[1], v[2], uv.u, uv.v
+        p0.r, p0.g, p0.b, p0.a = r, g, b, a
 
-    local p1 = ptr[base + 1]
-    p1.x, p1.y, p1.z, p1.u, p1.v = v[3], v[4], v[5], uv.u + 1, uv.v
-    p1.r, p1.g, p1.b, p1.a = r, g, b, a
+        local p1 = ptr[base + 1]
+        p1.x, p1.y, p1.z, p1.u, p1.v = v[3], v[4], v[5], uv.u + 1, uv.v
+        p1.r, p1.g, p1.b, p1.a = r, g, b, a
 
-    local p2 = ptr[base + 2]
-    p2.x, p2.y, p2.z, p2.u, p2.v = v[6], v[7], v[8], uv.u + 1, uv.v + vr
-    p2.r, p2.g, p2.b, p2.a = r, g, b, a
+        local p2 = ptr[base + 2]
+        p2.x, p2.y, p2.z, p2.u, p2.v = v[6], v[7], v[8], uv.u + 1, uv.v + vr
+        p2.r, p2.g, p2.b, p2.a = r, g, b, a
 
-    local p3 = ptr[base + 3]
-    p3.x, p3.y, p3.z, p3.u, p3.v = v[9], v[10], v[11], uv.u, uv.v + vr
-    p3.r, p3.g, p3.b, p3.a = r, g, b, a
+        local p3 = ptr[base + 3]
+        p3.x, p3.y, p3.z, p3.u, p3.v = v[9], v[10], v[11], uv.u, uv.v + vr
+        p3.r, p3.g, p3.b, p3.a = r, g, b, a
+    else
+        ptr[base + 1] = {v[0], v[1], v[2], uv.u, uv.v, r, g, b, a}
+        ptr[base + 2] = {v[3], v[4], v[5], uv.u + 1, uv.v, r, g, b, a}
+        ptr[base + 3] = {v[6], v[7], v[8], uv.u + 1, uv.v + vr, r, g, b, a}
+        ptr[base + 4] = {v[9], v[10], v[11], uv.u, uv.v + vr, r, g, b, a}
+    end
+end
+
+function Verts.copyVertexData(dst, src, vertexCount)
+    if ffi then
+        ffi.copy(dst, src, vertexCount * Verts.VERT_SIZE)
+    else
+        for i = 1, vertexCount do
+            local v = src[i]
+            dst[i] = v and {v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]} or {0, 0, 0, 0, 0, 0, 0, 0, 0}
+        end
+    end
 end
 
 local MAX_QUADS = 4000
@@ -95,11 +123,11 @@ local outCount = 0
 
 local function newOutputEntry()
     return {
-        verts = ffi.new("float[12]"),
+        verts = ffi and ffi.new("float[12]") or {0,0,0, 0,0,0, 0,0,0, 0,0,0},
         brightness = {0, 0, 0},
         uvOffset = {u = 0, v = 0},
         dist = 0,
-        alpha = 1.0,
+        alpha = 1,
         face = "top",
         isWater = false,
         texture = nil,
@@ -107,7 +135,7 @@ local function newOutputEntry()
     }
 end
 
-local projBuf = ffi.new("double[12]")
+local projBuf = ffi and ffi.new("double[12]") or {}
 Verts.QUAD = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}}
 Verts.NEIGHBORS = {
     {nx=0, nz=-1, i1=1, i2=2},
@@ -195,7 +223,7 @@ function Verts.pushQuad(camera, v1, v2, v3, v4, texture, face, dist, brR, brG, b
     entry.texture = texture
     entry.face = face
     entry.isWater = isWater or false
-    entry.alpha = alpha or 1.0
+    entry.alpha = alpha or 1
     entry.uvOffset.u = uvU or 0
     entry.uvOffset.v = uvV or 0
     entry.vRepeat = vRepeat or 1
@@ -226,6 +254,8 @@ function Verts.generate(tiles, camera, renderDistanceSq, tileGrid, materials)
     frame.tileGrid = tileGrid
     frame.materials = materials
     frame.renderDistanceSq = renderDistanceSq
+    frame.pushQuad = Verts.pushQuad
+    frame.quad = Verts.QUAD
 
     Terrain.beginFrame(frame)
     Water.beginFrame(frame)
@@ -255,6 +285,10 @@ function Verts.generate(tiles, camera, renderDistanceSq, tileGrid, materials)
                         end
                     else
                         Terrain.emit(tile, frame, dx, dy, dz, ty)
+                    end
+                    --useless as of rn
+                    if tile.dugBlocks then
+                        Cave.emit(tile, frame)
                     end
                 end
             end

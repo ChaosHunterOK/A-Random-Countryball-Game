@@ -65,25 +65,6 @@ local function perlin(x, z, octaves, lacunarity, persistence)
 end
 utils.perlin = perlin
 
-local noiseCache = {}
-
-local function fastPerlin(x, z, octaves, lacunarity, persistence)
-    if x == nil or z == nil then
-        error("fastPerlin: one of the arguments is nil: x="..tostring(x).." z="..tostring(z))
-    end
-    local k = x .. "_" .. z .. "_" .. (octaves or "") .. "_" .. (lacunarity or "") .. "_" .. (persistence or "")
-    local v = noiseCache[k]
-    if v ~= nil then return v end
-    v = perlin(x, z, octaves, lacunarity, persistence)
-    noiseCache[k] = v
-    return v
-end
-utils.fastPerlin = fastPerlin
-
-function utils.clearNoiseCache()
-    noiseCache = {}
-end
-
 function utils.randomRange(a, b)
     return random() * (b - a) + a
 end

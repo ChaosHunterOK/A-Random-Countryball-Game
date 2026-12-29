@@ -50,6 +50,10 @@ recipe.recipes = {
         output = {type = "barrel_cactus_seed", count = 6}
     },
     {
+        input = {"kapok", nil, nil, nil},
+        output = {type = "kapok_seed", count = 6}
+    },
+    {
         input = {"copper_shovel_head", nil, "stick", nil},
         output = {type = "copper_shovel", count = 1}
     },
@@ -82,8 +86,28 @@ recipe.recipes = {
         output = {type = "iron_axe", count = 1}
     },
     {
-        input = {"oak", "oak", nil, nil},
-        output = {type = "wood_planks", count = 4}
+        input = {"iron_shovel_head", nil, "stick", nil},
+        output = {type = "iron_shovel", count = 1}
+    },
+    {
+        input = {"iron_hoe_head", nil, "stick", nil},
+        output = {type = "iron_hoe", count = 1}
+    },
+    {
+        input = {"iron_pick_head", nil, "stick", nil},
+        output = {type = "iron_pickaxe", count = 1}
+    },
+    {
+        input = {"oak_log", nil, nil, nil},
+        output = {type = "oak_planks", count = 4}
+    },
+    {
+        input = {"acacia_log", nil, nil, nil},
+        output = {type = "acacia_planks", count = 4}
+    },
+    {
+        input = {"kapok_log", nil, nil, nil},
+        output = {type = "kapok_planks", count = 4}
     },
     {
         input = {"stick", "stone", "stick", "stone"},

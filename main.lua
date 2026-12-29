@@ -14,6 +14,7 @@ local menu = src.."menus."
 local utl = src.."utils."
 
 local imgF = "image/"
+local matF = "image/materials/"
 local lastMouseX, lastMouseY = love.mouse.getPosition()
 
 local camera = require(proj.."camera")
@@ -25,6 +26,9 @@ local Inventory = require(hud.."inv")
 local Crafting = require(hud.."craft")
 local Knapping = require(hud.."knap")
 local Pottery = require(hud.."pottery")
+local Firepit = require(hud.."firepit")
+local Pitkiln = require(hud.."pitkiln")
+local Chest = require(hud.."chest")
 local Achievement = require(hud.."achievement")
 local Progression = require(src.."progression")
 local verts = require(proj.."verts")
@@ -40,6 +44,7 @@ local HelpMenu = require(menu.."help")
 MultiplayerMenu = require(menu.."multiplayer")
 local ModAPI = require(src.."api.mod")
 local Cursor = require(hud.."cursor")
+local MobileUI = require(hud.."mobile")
 local healthBar = require(hud.."health_bar")
 local hungerBar = require(hud.."hunger_bar")
 Mapsave = require(proj.."map.save")
@@ -53,14 +58,17 @@ local Map = require(proj.."map.map")
 local Preview = require(proj.."map.preview")
 local MultiplayerAPI = require(src.."api.multiplayer")
 local Placements = require(proj.."placements")
-local Structures = require(src.."structures")
-local StructureUI = require(hud.."structure")
 
 local visible_idk = {cursor = true, skyBox = false}
 local clamp = utils.clamp
 
 local particlesImgs = {
-    smoke = lg.newImage(imgF.."particles/smoke.png"),
+    smoke = {
+        lg.newImage(imgF.."particles/smoke/1.png"),
+        lg.newImage(imgF.."particles/smoke/2.png"),
+        lg.newImage(imgF.."particles/smoke/3.png"),
+        lg.newImage(imgF.."particles/smoke/4.png"),
+    },
     fire = {
         lg.newImage(imgF.."particles/fire/1.png"),
         lg.newImage(imgF.."particles/fire/2.png"),
@@ -100,15 +108,28 @@ local base_width, base_height = lg.getDimensions()
 local renderDistance = chunkCfg.size * chunkCfg.radius
 local renderDistanceSq = renderDistance * renderDistance
 
-local bw, bh= 195, 195
+local bw, bh= 250, 250
 local menuItems = {"Play", "Multiplayer", "Mods", "Skins", "Options", "Credits", "Help", "Quit"}
 local selectedIndex, menuX, menuSpacing = 1, 20, base_height / 8
 local menuCamX, menuCamZ, menuTargetCamX, menuTargetCamZ = 50, 50, 50, 50
 
 local pauseOpen, pauseProgress = false, 0
+local function mobileControlsActive()
+    return MobileUI.isMobile and gamestate == "game" and not pauseOpen
+        and not Crafting.open and not Knapping.open and not Pottery.open
+        and not Firepit.open and not Pitkiln.open and not Console.active
+end
+
+local mobileKeyboard = {
+    isDown = function(key)
+        return love.keyboard.isDown(key) or MobileUI.isDown(key)
+    end
+}
+
 worldList = {}
 local selectedWorldIndex = 1
 local currentWorldName = nil
+local worldMapDirty = false
 
 local pauseItems, pauseSelected = {"Resume", "Options", "Leave"}, 1
 local pauseSmooth = 10
@@ -128,39 +149,44 @@ materials = {}
 
 function initializeMaterials()
     local baseMaterials = {
-        grassNormal = imgF.."grass_type/normal.png",
-        grassHot = imgF.."grass_type/hot.png",
-        grassCold= imgF.."grass_type/cold.png",
-        grassRainforest= imgF.."grass_type/rainforest.png",
-        sandNormal = imgF.."sand_type/normal.png",
-        sandGarnet= imgF.."sand_type/garnet.png",
-        sandGypsum = imgF.."sand_type/gypsum.png",
-        sandOlivine = imgF.."sand_type/olivine.png",
-        sandPinkCoral = imgF.."sand_type/pink_coral.png",
-        snow = imgF.."snow.png",
-        waterSmall = imgF.."water_type/type1.png",
-        waterMedium = imgF.."water_type/type2.png",
-        waterDeep = imgF.."water_type/type3.png",
-        stone = imgF.."stone_type/stone.png",
-        granite = imgF.."stone_type/granite.png",
-        gabbro = imgF.."stone_type/gabbro.png",
-        porphyry = imgF.."stone_type/porphyry.png",
-        basalt = imgF.."stone_type/granite.png",
-        stone_dark = imgF.."stone_type/stone_dark.png",
-        pumice = imgF.."stone_type/pumice.png",
-        rhyolite = imgF.."stone_type/rhyolite.png",
-        shale = imgF.."stone_type/shale.png",
-        limestone = imgF.."stone_type/limestone.png",
-        gravel = imgF.."gravel.png",
-        sandWet = imgF.."sand_type/wet.png",
-        oak = imgF.."oak.png",
-        dirt = imgF.."dirt.png",
-        lava = imgF.."lava.png",
-        dirt_clay = imgF.."dirt_clay.png",
-        farmland = imgF.."farmland.png",
-        dirtWet = imgF.."dirtWet.png",
-        farmlandWet = imgF.."farmlandWet.png",
-        wood_planks = imgF.."wood.png",
+        grassNormal = matF.."grass_type/normal.png",
+        grassHot = matF.."grass_type/hot.png",
+        grassCold= matF.."grass_type/cold.png",
+        grassRainforest= matF.."grass_type/rainforest.png",
+        grassSteppe = matF.."grass_type/steppe.png",
+        sandNormal = matF.."sand_type/normal.png",
+        sandGarnet= matF.."sand_type/garnet.png",
+        sandGypsum = matF.."sand_type/gypsum.png",
+        sandOlivine = matF.."sand_type/olivine.png",
+        sandPinkCoral = matF.."sand_type/pink_coral.png",
+        snow = matF.."snow.png",
+        waterSmall = matF.."water_type/type1.png",
+        waterMedium = matF.."water_type/type2.png",
+        waterDeep = matF.."water_type/type3.png",
+        stone = matF.."stone_type/stone.png",
+        granite = matF.."stone_type/granite.png",
+        gabbro = matF.."stone_type/gabbro.png",
+        porphyry = matF.."stone_type/porphyry.png",
+        basalt = matF.."stone_type/granite.png",
+        stone_dark = matF.."stone_type/stone_dark.png",
+        pumice = matF.."stone_type/pumice.png",
+        rhyolite = matF.."stone_type/rhyolite.png",
+        shale = matF.."stone_type/shale.png",
+        limestone = matF.."stone_type/limestone.png",
+        gravel = matF.."gravel.png",
+        sandWet = matF.."sand_type/wet.png",
+        oak_log = matF.."wood/oak/log.png",
+        oak_planks = matF.."wood/oak/plank.png",
+        acacia_log = matF.."wood/acacia/log.png",
+        acacia_planks = matF.."wood/acacia/plank.png",
+        kapok_log = matF.."wood/kapok/log.png",
+        kapok_planks = matF.."wood/kapok/plank.png",
+        dirt = matF.."dirt.png",
+        lava = matF.."lava.png",
+        dirt_clay = matF.."dirt_clay.png",
+        farmland = matF.."farmland.png",
+        dirtWet = matF.."dirtWet.png",
+        farmlandWet = matF.."farmlandWet.png",
     }
     for id, path in pairs(baseMaterials) do
         materials[id] = love.graphics.newImage(path)
@@ -196,11 +222,144 @@ local function resetWorldFromMods()
     updateTileMeshes(true)
 end
 
+local function saveWorldState(worldName, includeMap)
+    if not worldName then return false end
+
+    local saves = {
+        {"countryball", function() return Mapsave.saveCountryball(countryball, worldName) end},
+        {"inventory", function() return Mapsave.saveInventory(Inventory, worldName) end},
+        {"placements", function() return Mapsave.savePlacements(Placements.placed, worldName) end},
+        {"props", function() return Mapsave.saveProps(Props.props, worldName) end},
+        {"dropped items", function() return Mapsave.saveDroppedItems(itemsOnGround, worldName) end},
+        {"mobs", function() return Mapsave.saveMobs(mobs.entities, worldName) end},
+        {"progression", function() return Mapsave.saveProgression(Progression:saveState(), worldName) end},
+    }
+    local success = true
+    if includeMap then
+        local ok, err = Mapsave.save(Map.baseplateTiles, materials, worldName, {seed = Map.mapSeed})
+        if not ok then
+            print("Failed to save world map: " .. tostring(err))
+            success = false
+            worldMapDirty = true
+        else
+            worldMapDirty = false
+        end
+    end
+    for i = 1, #saves do
+        local save = saves[i]
+        local ok, err = save[2]()
+        if not ok then
+            print("Failed to save " .. save[1] .. ": " .. tostring(err))
+            success = false
+        end
+    end
+    return success
+end
+
+local function loadWorldState(worldName, fallbackPropCount)
+    local cbState = Mapsave.loadCountryball(worldName)
+    if type(cbState) == "table" then
+        local fields = {
+            "x", "y", "z", "velocityX", "velocityY", "velocityZ",
+            "health", "maxHealth", "hunger", "maxHunger", "hungerExhaustion",
+            "onGround", "flip", "currentAge", "potteryItemsCrafted", "copperSmelted",
+        }
+        for i = 1, #fields do
+            local key = fields[i]
+            if cbState[key] ~= nil then countryball[key] = cbState[key] end
+        end
+    else
+        local spawnX, spawnZ = floor(bw / 2), floor(bh / 2)
+        countryball.x, countryball.z = spawnX, spawnZ
+        countryball.y = getSafeSpawnY(spawnX, spawnZ)
+        countryball.health, countryball.hunger = countryball.maxHealth, countryball.maxHunger
+        countryball.hungerExhaustion = 0
+        countryball.velocityX, countryball.velocityY, countryball.velocityZ = 0, 0, 0
+        countryball.onGround, countryball.flip = false, false
+        countryball.currentAge = "stone_age"
+        countryball.potteryItemsCrafted, countryball.copperSmelted = 0, 0
+    end
+    healthBar.maxHealth = countryball.maxHealth
+    healthBar.lastHealth = countryball.health
+    healthBar:setHealth(countryball.health)
+    hungerBar.maxHunger = countryball.maxHunger
+    hungerBar.lastHunger = countryball.hunger
+    hungerBar:setHunger(countryball.hunger)
+
+    local invData = Mapsave.loadInventory(worldName)
+    Inventory.items = {}
+    for i = 1, Inventory.maxSlots do Inventory.items[i] = nil end
+    Inventory.selectedSlot = 1
+    Inventory:clearHeld()
+    if type(invData) == "table" then
+        for i = 1, Inventory.maxSlots do
+            local slot = invData.items and invData.items[i]
+            if type(slot) == "table" and type(slot.type) == "string"
+                and type(slot.count) == "number" and slot.count > 0 then
+                Inventory.items[i] = {
+                    type = slot.type, count = slot.count, durability = slot.durability,
+                }
+            end
+        end
+        Inventory.selectedSlot = math.max(1, math.min(Inventory.maxSlots, tonumber(invData.selectedSlot) or 1))
+        Inventory.heldItem = type(invData.heldItem) == "string" and invData.heldItem or nil
+        Inventory.heldCount = Inventory.heldItem and (tonumber(invData.heldCount) or 0) or 0
+        Inventory.heldDurability = Inventory.heldItem and invData.heldDurability or nil
+    end
+
+    Placements.placed = Mapsave.loadPlacements(worldName) or {}
+    for _, placement in ipairs(Placements.placed) do
+        placement.texture = materials[placement.type] or materials.stone
+    end
+
+    local savedProps = Mapsave.loadProps(worldName)
+    if savedProps then
+        Props.loadSavedProps(savedProps)
+    else
+        Props.clearProps()
+        Props.spawnProps(fallbackPropCount or 1250, bw, bh, getTileAt)
+    end
+
+    local savedItems = Mapsave.loadDroppedItems(worldName)
+    for i = #itemsOnGround, 1, -1 do itemsOnGround[i] = nil end
+    if type(savedItems) == "table" then
+        for i = 1, #savedItems do
+            local item = savedItems[i]
+            if type(item) == "table" and type(item.type) == "string"
+                and type(item.x) == "number" and type(item.y) == "number" and type(item.z) == "number" then
+                itemsOnGround[#itemsOnGround + 1] = {
+                    x = item.x, y = item.y, z = item.z, type = item.type,
+                    count = item.count or 1, durability = item.durability,
+                    velocityY = item.velocityY or 0,
+                }
+            end
+        end
+    end
+
+    local savedMobs = Mapsave.loadMobs(worldName)
+    if type(savedMobs) == "table" then
+        mobs.entities = {}
+        mobs.sync()
+        for i = 1, #savedMobs do
+            local mob = savedMobs[i]
+            if type(mob) == "table" and type(mob.type) == "string" and mobs.types[mob.type]
+                and type(mob.x) == "number" and type(mob.y) == "number" and type(mob.z) == "number" then
+                mobs.entities[#mobs.entities + 1] = mob
+            end
+        end
+    else
+        mobs.spawnRandom(bw, bh, getTileAt)
+    end
+
+    Progression:resetState()
+    local progression = Mapsave.loadProgression(worldName)
+    if type(progression) == "table" then Progression:loadState(progression) end
+end
+
 function createNewWorld(name)
     local nm = name or ("World_" .. tostring(os.time()))
     Map.mapSeed = love.math.random(1, 2147483646)
     regenerateMap(bh, bw, Map.mapSeed)
-    Mapsave.save(Map.baseplateTiles, materials, nm, {seed = Map.mapSeed})
     currentWorldName = nm
     --Placements.baseTiles = baseplateTiles
     
@@ -210,24 +369,26 @@ function createNewWorld(name)
     countryball.y = getSafeSpawnY(sx, sz)
     countryball.health = countryball.maxHealth
     countryball.hunger = countryball.maxHunger
+    healthBar:setHealth(countryball.health)
+    hungerBar:setHunger(countryball.hunger)
     countryball.hungerExhaustion = 0
-    Mapsave.saveCountryball(countryball, nm)
+    countryball.velocityX, countryball.velocityY, countryball.velocityZ = 0, 0, 0
+    countryball.onGround, countryball.flip = false, false
+    countryball.currentAge = "stone_age"
+    countryball.potteryItemsCrafted, countryball.copperSmelted = 0, 0
     
     Inventory.items = {}
     for i = 1, Inventory.maxSlots do Inventory.items[i] = nil end
     Inventory.selectedSlot = 1
-    Inventory.heldItem = nil
-    Inventory.heldCount = 0
-    Mapsave.saveInventory(Inventory, nm)
+    Inventory:clearHeld()
     
     Placements.placed = {}
     Props.clearProps()
-    Props.spawnProps(1000, bw, bh, getTileAt)
-    Mapsave.savePlacements(Placements.placed, nm)
-    Mapsave.saveProps(Props.props, nm)
-
-    Structures.clear()
-    Mapsave.saveStructures(Structures.serialize(), nm)
+    Props.spawnProps(1250, bw, bh, getTileAt)
+    mobs.spawnRandom(bw, bh, getTileAt)
+    for i = #itemsOnGround, 1, -1 do itemsOnGround[i] = nil end
+    Progression:resetState()
+    saveWorldState(nm, true)
 
     playerIsDead = false
     updateTileMeshes(true)
@@ -235,10 +396,12 @@ function createNewWorld(name)
 end
 function loadWorld(name)
     if not name then return end
-    local loaded, loadedTileGrid = Mapsave.load(materials, nil, name)
+    local loaded, loadedTileGrid, meta = Mapsave.load(materials, nil, name)
     if loaded then
         Map.baseplateTiles = loaded
         Map.tileGrid = loadedTileGrid
+        Map.mapSeed = meta.seed or Map.mapSeed
+        worldMapDirty = false
         if not Map.baseplateTiles._tileChunks then
             local tileChunks = {}
             local chunkSize = chunkCfg.size or 4
@@ -258,51 +421,7 @@ function loadWorld(name)
         end
         --Placements.baseTiles = baseplateTiles
         currentWorldName = name
-        
-        local cbState = Mapsave.loadCountryball(name)
-        if cbState then
-            countryball.x = cbState.x or countryball.x
-            countryball.y = cbState.y or countryball.y
-            countryball.z = cbState.z or countryball.z
-            countryball.health = cbState.health or countryball.health
-            countryball.hunger = cbState.hunger or countryball.hunger
-            countryball.hungerExhaustion = cbState.hungerExhaustion or 0
-            countryball.flip = cbState.flip or false
-        end
-        
-        local invData = Mapsave.loadInventory(name)
-        if invData then
-            Inventory.items = {}
-            for i = 1, (invData.maxSlots or Inventory.maxSlots) do
-                if invData.items[i] then
-                    Inventory.items[i] = {
-                        type = invData.items[i].type,
-                        count = invData.items[i].count,
-                        durability = invData.items[i].durability
-                    }
-                end
-            end
-            Inventory.selectedSlot = invData.selectedSlot or 1
-            Inventory.heldItem = invData.heldItem
-            Inventory.heldCount = invData.heldCount or 0
-            Inventory.heldDurability = invData.heldDurability
-        end
-
-        local savedPlacements = Mapsave.loadPlacements(name)
-        Placements.placed = savedPlacements or {}
-        for _, b in ipairs(Placements.placed) do
-            b.texture = materials[b.type] or materials.stone
-        end
-
-        local savedProps = Mapsave.loadProps(name)
-        if savedProps then
-            Props.loadSavedProps(savedProps)
-        else
-            Props.clearProps()
-            Props.spawnProps(550, bw, bh, getTileAt)
-        end
-
-        Structures.deserialize(Mapsave.loadStructures(name))
+        loadWorldState(name)
 
         playerIsDead = false
         updateTileMeshes(true)
@@ -356,6 +475,25 @@ end
 
 local dirtTimers = {}
 local DIRT_TO_GRASS_TIME = 30
+local wetSoilTimers = {}
+local WET_SOIL_TIME = 45
+local WET_SOIL_RADIUS = 2
+
+local wetSoilNames = {
+    dirtWet = true,
+    farmlandWet = true,
+}
+local soilNames = {
+    dirt = true,
+    dirtWet = true,
+    farmland = true,
+    farmlandWet = true,
+}
+local waterNames = {
+    waterSmall = true,
+    waterMedium = true,
+    waterDeep = true,
+}
 
 --Placements.baseTiles = baseplateTiles
 local preloadedTiles = {}
@@ -424,59 +562,116 @@ end
 local baseScale = 3
 local referenceHalfHeight = 262
 local imagePhonkCache = setmetatable({}, { __mode = "k" })
+local worldMeshPool, worldMeshDrawCount = {}, 0
+local activeWorldShader
+local activeWorldTint = {1, 1, 1, 1}
+local spriteUVs = {{0, 1}, {1, 1}, {1, 0}, {0, 0}}
+local quadUVs = {{0, 0}, {1, 0}, {1, 1}, {0, 1}}
+
+local function getTintChannel(tint, index, key)
+    if type(tint) ~= "table" then return 1 end
+    local value = tint[index]
+    if value == nil then value = tint[key] end
+    if type(value) ~= "number" then return 1 end
+    return max(0, min(1, value))
+end
+
+local function getWorldMesh()
+    worldMeshDrawCount = worldMeshDrawCount + 1
+    local entry = worldMeshPool[worldMeshDrawCount]
+    if not entry then
+        entry = {
+            mesh = lg.newMesh(verts.VFORMAT, 4, "fan", "dynamic"),
+            vertices = {
+                {0, 0, 0, 0, 0, 255, 255, 255, 255},
+                {0, 0, 0, 0, 0, 255, 255, 255, 255},
+                {0, 0, 0, 0, 0, 255, 255, 255, 255},
+                {0, 0, 0, 0, 0, 255, 255, 255, 255},
+            },
+        }
+        worldMeshPool[worldMeshDrawCount] = entry
+    end
+    return entry
+end
+
+local function drawWorldQuad(corners, texture, flip, alpha, reverse, uvLayout)
+    if not texture then return end
+    local entry = getWorldMesh()
+    local vertices = entry.vertices
+    local uv = uvLayout or quadUVs
+    local textureMul = nightCycle.getTextureMultiplier() or {1, 1, 1}
+    local red = max(0, min(1, textureMul[1] * activeWorldTint[1]))
+    local green = max(0, min(1, textureMul[2] * activeWorldTint[2]))
+    local blue = max(0, min(1, textureMul[3] * activeWorldTint[3]))
+    local opacity = max(0, min(1, (alpha or 1) * activeWorldTint[4]))
+
+    for i = 1, 4 do
+        local sourceIndex = reverse and (5 - i) or i
+        local corner, texCoord = corners[sourceIndex], uv[sourceIndex]
+        vertices[i][1], vertices[i][2], vertices[i][3] = corner[1], corner[2], corner[3]
+        vertices[i][4] = flip and (1 - texCoord[1]) or texCoord[1]
+        vertices[i][5] = texCoord[2]
+        vertices[i][6], vertices[i][7], vertices[i][8], vertices[i][9] = 255, 255, 255, 255
+    end
+
+    entry.mesh:setVertices(vertices)
+    entry.mesh:setTexture(texture)
+    lg.push("all")
+    lg.setDepthMode("lequal", false)
+    lg.setColor(red, green, blue, opacity)
+    verts.drawTerrainMesh(entry.mesh, activeWorldShader, camera)
+    lg.pop()
+end
+
+local function drawPlacementFace(placement, faceIndex)
+    local corners = placement.corners
+    if not corners or not placement.texture then return end
+    drawWorldQuad(corners, placement.texture, false, 1, faceIndex == 2)
+end
+
+
+--FIRST TIME IN HISTORY I RECODED THISS (or second)
 local function drawWithStencil(objX, objY, objZ, img, flip, scaleX, scaleY, rotation, alpha, yOffset)
-    if not img then return end
+    if not img or (alpha and alpha <= 0) then return end
 
     local objChunkX, objChunkZ = getChunkCoord(objX), getChunkCoord(objZ)
     local camChunkX, camChunkZ = getChunkCoord(camera.x), getChunkCoord(camera.z)
     if (objChunkX - camChunkX) ^ 2 + (objChunkZ - camChunkZ) ^ 2 > chunkCfg.radius ^ 2 then
         return
     end
-    if not camera:isInViewFrustum(objX, objZ, 1.0) then
-        return
-    end
+    if not camera:isInViewFrustum(objX, objZ, 1.0) then return end
 
-    local sx, sy, z = camera:project3D(objX, objY + (yOffset or -0.04), objZ)
-    if not sx or z <= 0 then return end
-    local base = (camera._f / z) * (baseScale / 1.25) * (camera.hh / referenceHalfHeight)
-    local targetScaleX = base * (scaleX or 1)
-    local targetScaleY = base * (scaleY or 1)
+    local y = objY + (yOffset or -0.04)
+    local _, _, depth = camera:project3D(objX, y, objZ)
+    if not depth or depth <= 0 then return end
+
     local size = imagePhonkCache[img]
     if not size then
-        size = { img:getDimensions() }
+        size = {img:getDimensions()}
         imagePhonkCache[img] = size
     end
-    local w, h = size[1], size[2]
-
-    local pixelWidth = max(1, floor(w * targetScaleX + 0.5))
-    local pixelHeight = max(1, floor(h * targetScaleY + 0.5))
-    local sxScale = pixelWidth / w
-    local syScale = pixelHeight / h
-
-    if flip then
-        sxScale = -sxScale
+    local pixelToWorld = (baseScale / 1.25) / referenceHalfHeight
+    local halfWidth = size[1] * pixelToWorld * (scaleX or 1) * 0.5
+    local height = size[2] * pixelToWorld * (scaleY or 1)
+    local rightX, rightZ = camera._cosYaw, -camera._sinYaw
+    local upX, upY, upZ = 0, 1, 0
+    if rotation and rotation ~= 0 then
+        local c, s = math.cos(rotation), math.sin(rotation)
+        rightX, rightZ, upX, upY, upZ =
+            rightX * c, rightZ * c, -camera._cosYaw * s, c, camera._sinYaw * s
     end
-
-    local textureMul = nightCycle.getTextureMultiplier()
-    local tr, tg, tb = 1, 1, 1
-    if textureMul then
-        tr, tg, tb = textureMul[1], textureMul[2], textureMul[3]
-    end
-
-    lg.push("all")
-    lg.setDepthMode("lequal", false)
-
-    lg.setColor(tr, tg, tb, alpha or 1)
-    lg.draw(img, floor(sx + 0.5), floor(sy - 1.5), rotation or 0, sxScale, syScale, w / 2, h)
-    lg.pop()
+    local corners = {
+        {objX - rightX * halfWidth, y, objZ - rightZ * halfWidth},
+        {objX + rightX * halfWidth, y, objZ + rightZ * halfWidth},
+        {objX + rightX * halfWidth + upX * height, y + upY * height, objZ + rightZ * halfWidth + upZ * height},
+        {objX - rightX * halfWidth + upX * height, y + upY * height, objZ - rightZ * halfWidth + upZ * height},
+    }
+    drawWorldQuad(corners, img, flip, alpha or 1, false, spriteUVs)
 end
 
 local function isCursorOverInteractive(mx, my)
     mx = mx or love.mouse.getX()
     my = my or love.mouse.getY()
-    if Structures.getAtScreen(mx, my) then
-        return true
-    end
     for _, item in ipairs(itemsOnGround) do
         local sx, sy2, z2 = camera:project3D(item.x, item.y, item.z)
         if sx and z2 > 0 then
@@ -538,15 +733,37 @@ function revealUnderground(tile)
     end
 end
 
-function breakTileAt(tileX, tileZ)
+local function getTileSurfaceHeight(tile)
+    return (tile[1][2] + tile[2][2] + tile[3][2] + tile[4][2]) * 0.25
+end
+function breakTileAt(tileX, tileZ, hitY)
     local col = Map.tileGrid[tileX]
     if not col then return end
     local tile = col[tileZ]
     if not tile then return end
+
+    local surfaceY = getTileSurfaceHeight(tile)
+    if hitY and hitY < surfaceY - 0.25 then
+        local blockY = floor(hitY)
+        if blockY >= 0 then
+            tile.dugBlocks = tile.dugBlocks or {}
+            tile.dugBlocks[blockY] = true
+            worldMapDirty = true
+            tile.showSide = true
+            updateTileMeshes(true)
+            MultiplayerAPI.sendTileBreak(tileX, tileZ, tile.isAir, tile.textureName, tile.height, blockY)
+            return
+        end
+    end
+
     tile.height = tile.height - 1
     for i = 1, 4 do
         tile[i][2] = tile[i][2] - 1
     end
+    for blockY in pairs(tile.dugBlocks or {}) do
+        if blockY >= tile.height then tile.dugBlocks[blockY] = nil end
+    end
+    if tile.dugBlocks and next(tile.dugBlocks) == nil then tile.dugBlocks = nil end
     if tile.height <= 0 then
         tile.isAir = true
         tile.texture = nil
@@ -556,6 +773,7 @@ function breakTileAt(tileX, tileZ)
     else
         revealUnderground(tile)
     end
+    worldMapDirty = true
     tile.showSide = true
     updateTileMeshes(true)
     MultiplayerAPI.sendTileBreak(tileX, tileZ, tile.isAir, tile.textureName, tile.height)
@@ -577,20 +795,106 @@ local function getGrassForBiome(tile)
     return materials[biomeToTexture[tile.biome]] or materials.grassNormal
 end
 
+local function isSoilNearWater(tile)
+    if not tile then return false end
+    local cx = floor(tonumber(tile.x) or tile[1][1])
+    local cz = floor(tonumber(tile.z) or tile[1][3])
+    for dz = -WET_SOIL_RADIUS, WET_SOIL_RADIUS do
+        local column = Map.tileGrid[cx]
+        if column then
+            for dx = -WET_SOIL_RADIUS, WET_SOIL_RADIUS do
+                if math.abs(dx) + math.abs(dz) <= WET_SOIL_RADIUS then
+                    local neighbor = Map.tileGrid[cx + dx] and Map.tileGrid[cx + dx][cz + dz]
+                    if neighbor and waterNames[neighbor.textureName] then
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
 local function tillTile(tile)
     if not tile or tile.isAir then return end
     local matName = tile.textureName
     if not matName then return end
 
-    if matName == "grassNormal" or matName == "grassHot" or matName == "grassCold" or matName == "grassRainforest" or matName == "dirt" then
-        tile.texture = materials.farmland
-        tile.textureName = "farmland"
-        updateTileMeshes(true)
-    elseif matName == "grassNormal" then
-        tile.texture = materials.dirt
-        tile.textureName = "dirt"
+    if matName == "grassNormal" or matName == "grassHot" or matName == "grassCold" or matName == "grassRainforest" or matName == "grassSteppe" or matName == "dirt" or matName == "dirtWet" then
+        local wet = matName == "dirtWet" or wetSoilTimers[tile] ~= nil or isSoilNearWater(tile)
+        local nextName = wet and "farmlandWet" or "farmland"
+        tile.texture = materials[nextName]
+        tile.textureName = nextName
+        if wet then wetSoilTimers[tile] = WET_SOIL_TIME end
+        worldMapDirty = true
         updateTileMeshes(true)
     end
+end
+
+local function setSoilWet(tile)
+    if not tile or tile.isAir then return false end
+    local matName = tile.textureName
+    local nextName
+    if matName == "dirt" then
+        nextName = "dirtWet"
+    elseif matName == "farmland" then
+        nextName = "farmlandWet"
+    end
+    if not nextName then return false end
+    tile.texture = materials[nextName]
+    tile.textureName = nextName
+    worldMapDirty = true
+    return true
+end
+
+local function setSoilDry(tile)
+    if not tile then return false end
+    local matName = tile.textureName
+    local nextName
+    if matName == "dirtWet" then
+        nextName = "dirt"
+    elseif matName == "farmlandWet" then
+        nextName = "farmland"
+    end
+    if not nextName then return false end
+    tile.texture = materials[nextName]
+    tile.textureName = nextName
+    worldMapDirty = true
+    return true
+end
+
+local function updateWetSoil(dt)
+    local meshDirty = false
+    for i = 1, #Map.baseplateTiles do
+        local tile = Map.baseplateTiles[i]
+        local matName = tile.textureName
+        if soilNames[matName] then
+            if isSoilNearWater(tile) then
+                wetSoilTimers[tile] = WET_SOIL_TIME
+                if setSoilWet(tile) then meshDirty = true end
+            elseif wetSoilNames[matName] then
+                local remaining = wetSoilTimers[tile]
+                if remaining == nil then
+                    remaining = WET_SOIL_TIME
+                else
+                    remaining = remaining - dt
+                end
+                if remaining <= 0 then
+                    wetSoilTimers[tile] = nil
+                    if setSoilDry(tile) then meshDirty = true end
+                else
+                    wetSoilTimers[tile] = remaining
+                end
+            end
+        end
+    end
+
+    for tile in pairs(wetSoilTimers) do
+        if not soilNames[tile.textureName] then
+            wetSoilTimers[tile] = nil
+        end
+    end
+    if meshDirty then updateTileMeshes(true) end
 end
 
 local function scheduleDirt(tile)
@@ -612,7 +916,7 @@ local function updateDirtToGrass(dt)
         if t <= 0 then
             local newGrass = getGrassForBiome(tile)
             tile.texture = newGrass
-            tile.textureName = biomeToTexture[tile.biome] or "grassNormal" 
+            tile.textureName = biomeToTexture[tile.biome] or "grassNormal"
             dirtTimers[tile] = nil
             updateTileMeshes(true)
         else
@@ -642,6 +946,20 @@ local function damageSelectedItem(amount)
     end
 end
 
+local function activateStation(station)
+    local started, ignited = station:process(Inventory, itemTypes)
+    if not started then return false end
+    if not ignited then return true end
+
+    damageSelectedItem(1)
+    local target = station.target
+    Particles.spawnFire(particlesImgs.fire, target.x, target.y + 0.25, target.z, 1.8, 0.35)
+    for i = 1, 10 do
+        Particles.spawnSmoke(particlesImgs.smoke, target.x, target.y + 0.5, target.z)
+    end
+    return true
+end
+
 local function hasCorrectTool(selected, matName)
     if not selected then return false end
 
@@ -653,26 +971,67 @@ local function hasCorrectTool(selected, matName)
 end
 
 function iAmMad(dt)
+    for _, placement in ipairs(Placements.placed) do
+        if placement.type == "fire_pit" then
+            Firepit:updatePlacement(placement, dt, Inventory, itemTypes)
+        elseif placement.type == "pit_kiln" then
+            Pitkiln:updatePlacement(placement, dt, Inventory, itemTypes)
+        end
+    end
+
     autosaveTimer = autosaveTimer + dt
     if autosaveTimer >= autosaveInterval and currentWorldName then
-        Mapsave.saveCountryball(countryball, currentWorldName)
-        Mapsave.saveInventory(Inventory, currentWorldName)
-        Mapsave.savePlacements(Placements.placed, currentWorldName)
-        Mapsave.saveStructures(Structures.serialize(), currentWorldName)
+        saveWorldState(currentWorldName, worldMapDirty)
         autosaveTimer = 0
     end
     Inventory:update(dt)
     Crafting:update(dt)
     Pottery:update(dt)
-    StructureUI:update(dt)
-    Structures.update(dt)
     Props.updateProps(dt)
     Props.updateCactusContact(countryball, dt)
-    Particles.updateSmoke(dt)
-    Particles.updateFire(dt)
+
+    local cue = Collision.updateEntity
+    local placementBlocks = Placements.getCollisionBlocks()
+    cue(countryball, dt, Map.tileGrid, placementBlocks)
+    for _, t in ipairs(itemsOnGround) do
+        cue(t, dt, Map.tileGrid, placementBlocks)
+    end
+    for _, p in ipairs(Props.props) do
+        cue(p, dt, Map.tileGrid, placementBlocks)
+    end
+    for _, e in ipairs(mobs.entities) do
+        cue(e, dt, Map.tileGrid, placementBlocks)
+    end
+end
+
+local function performMobileAction(action)
+    local w, h = lg.getDimensions()
+    love.mousepressed(w * 0.5, h * 0.5, action == "destroy" and 1 or 2)
 end
 
 function love.mousepressed(mx, my, button)
+    if mobileControlsActive() then
+        if MobileUI.consumeSuppressedPress(mx, my) then return end
+        local action = MobileUI.actionAt(mx, my)
+        if action then
+            if action == "jump" then
+                MobileUI.setMouseJump(true)
+                return
+            end
+            if action == "destroy" then
+                MobileUI.setMouseAction("destroy")
+                performMobileAction(action)
+            else
+                performMobileAction(action)
+            end
+            return
+        elseif MobileUI.isControlAt(mx, my) then
+            return
+        end
+    end
+
+    Pitkiln.lastMousePress = nil
+    Firepit.lastMousePress = nil
     if ModAPI.runHooks("onMousePressed", mx, my, button) then return end
     if gamestate == "options" then
         OptMenu:mousepressed(mx, my, button, camera, chunkCfg, visible_idk)
@@ -695,25 +1054,38 @@ function love.mousepressed(mx, my, button)
         return
     end
 
-    Inventory:mousepressed(mx, my, button, itemTypes)
-    local slot = Inventory:getSelected()
+    local openStation = Pitkiln.open and Pitkiln or (Firepit.open and Firepit)
+    if openStation then
+        if openStation:mousepressed(mx, my, button, Inventory, itemTypes) then return end
+        if Inventory:mousepressed(mx, my, button, itemTypes) then return end
 
-    if button == 2 and slot and slot.type == "firestarter" then
-        local structure = Structures.getAtScreen(mx, my)
-        if structure then
-            if Structures.tryIgnite(structure) then
-                damageSelectedItem(1)
-            end
-            return
+        local selected = Inventory:getSelected()
+        if button == 2 and selected and selected.type == "firestarter" then
+            activateStation(openStation)
         end
-    end
-
-    if StructureUI.open then
-        StructureUI:mousepressed(mx, my, button, Inventory, itemTypes, ItemsModule, countryball)
         return
     end
 
+    Inventory:mousepressed(mx, my, button, itemTypes)
+    local slot = Inventory:getSelected()
     local overInteractive = nil
+
+    if button == 2 then
+        local tile = getTileUnderCursor(mx, my)
+        local station = tile and (
+            tile.type == "pit_kiln" and Pitkiln
+            or tile.type == "fire_pit" and Firepit
+        )
+        if station then
+            if slot and slot.type == "firestarter" then
+                station:setTarget(tile)
+                activateStation(station)
+                return
+            end
+            station:openFor(tile)
+            return
+        end
+    end
 
     if button == 1 and slot and slot.count >= 2 and not Crafting.open and not Pottery.open and not Knapping.open then
         if slot.type == "stone" then
@@ -740,20 +1112,13 @@ function love.mousepressed(mx, my, button)
     end
 
     if button == 2 and slot then
-        if slot.type == "stone_hoe" then
+        local itemDef = itemTypes[slot.type]
+        if itemDef and itemDef.toolType == "hoe" then
             local tile = getTileUnderCursor(mx, my)
             tillTile(tile)
             damageSelectedItem(1)
             return
         elseif slot.type == "firestarter" then
-            local structure = Structures.getAtScreen(mx, my)
-            if structure then
-                if Structures.tryIgnite(structure) then
-                    damageSelectedItem(1)
-                end
-                return
-            end
-
             local tile, cx, cy, cz = getTileUnderCursor(mx, my)
             if tile then
                 for i = 1, 10 do
@@ -762,30 +1127,26 @@ function love.mousepressed(mx, my, button)
                 damageSelectedItem(1)
             end
             return
-        elseif Structures.fuelValue(slot.type) then
-            local structure = Structures.getAtScreen(mx, my)
-            if structure then
-                local used = Structures.addFuel(structure, slot.type, 1)
-                if used > 0 then
-                    slot.count = slot.count - used
-                    if slot.count <= 0 then Inventory.items[Inventory.selectedSlot] = nil end
-                end
-                return
-            end
-        elseif slot.type == "fire_pit" or slot.type == "pit_kiln" then
-            local tile, cx, cy, cz = getTileUnderCursor(mx, my)
-            if tile and not Structures.getAtScreen(mx, my) then
-                local px, pz = floor(cx) + 0.5, floor(cz) + 0.5
-                Structures.place(slot.type, px, cy, pz)
-                slot.count = slot.count - 1
-                if slot.count <= 0 then Inventory.items[Inventory.selectedSlot] = nil end
-            end
-            return
         end
 
         local tile, cx, cy, cz = getTileUnderCursor(mx, my)
         ModAPI.runHooks("onItemUse", slot, tile, cx, cy, cz, button)
-        
+
+
+        if slot.type == "apple_seed" and tile and Props.plantAppleSeed(tile, cx, cz) then
+            MultiplayerAPI.sendPropPlant(cx, cz, "apple")
+            slot.count = slot.count - 1
+            if slot.count <= 0 then Inventory.items[Inventory.selectedSlot] = nil end
+            return
+        end
+
+        if slot.type == "wild_potato" and tile and Props.plantWildPotato(tile, cx, cz) then
+            MultiplayerAPI.sendPropPlant(cx, cz, "wild_potato")
+            slot.count = slot.count - 1
+            if slot.count <= 0 then Inventory.items[Inventory.selectedSlot] = nil end
+            return
+        end
+
         local itemDef = itemTypes[slot.type]
         if itemDef and itemDef.eatable then
             ModAPI.runHooks("onEntityEat", countryball, itemDef)
@@ -794,21 +1155,6 @@ function love.mousepressed(mx, my, button)
                 slot.count = slot.count - 1
                 if slot.count <= 0 then Inventory.items[Inventory.selectedSlot] = nil end
             end
-            return
-        end
-
-        if slot.type == "apple_seed" and tile and Props.plantAppleSeed(tile, cx, cz) then
-            MultiplayerAPI.sendPropPlant(cx, cz)
-            slot.count = slot.count - 1
-            if slot.count <= 0 then Inventory.items[Inventory.selectedSlot] = nil end
-            return
-        end
-    end
-
-    if button == 1 then
-        local structure = Structures.getAtScreen(mx, my)
-        if structure then
-            StructureUI:openFor(structure)
             return
         end
     end
@@ -841,8 +1187,9 @@ function love.mousepressed(mx, my, button)
                 if not matName or Placements.isUnbreakable(matName) then return end
 
                 local br = Placements.currentBreaking
-                if br.tile ~= tile then
+                if br.tile ~= tile or br.blockY ~= nil then
                     br.tile = tile
+                    br.blockY = nil
                     br.progress = 0
                     br.max = Placements.getDurability(matName)
                 else
@@ -875,8 +1222,10 @@ function love.mousepressed(mx, my, button)
                 if not matName or Placements.isUnbreakable(matName) then return end
 
                 local br = Placements.currentBreaking
-                if br.tile ~= tile then
+                local targetBlockY = cy and floor(cy) or nil
+                if br.tile ~= tile or br.blockY ~= targetBlockY then
                     br.tile = tile
+                    br.blockY = targetBlockY
                     br.progress = 0
                     br.max = Placements.getDurability(matName)
                 else
@@ -887,6 +1236,8 @@ function love.mousepressed(mx, my, button)
                             if matName == "dirt_clay" then
                                 if ItemsModule.isKnownItem("dirt") then ItemsModule.dropItem(cx + 0.5, cy + 1, cz, "dirt", 1, nil, 0) end
                                 if ItemsModule.isKnownItem("clay") then ItemsModule.dropItem(cx, cy + 1, cz, "clay", 1, nil, 0) end
+                            elseif matName == "dirtWet" then
+                                if ItemsModule.isKnownItem("dirt") then ItemsModule.dropItem(cx, cy + 1, cz, "dirt", 1, nil, 0) end
                             elseif ItemsModule.isKnownItem(matName) then
                                 ItemsModule.dropItem(cx, cy + 1, cz, matName, 1, nil, 0)
                             end
@@ -895,7 +1246,7 @@ function love.mousepressed(mx, my, button)
 
                         Particles.spawnBurst(materials[matName], cx, cy - 0.5, cz, 8, breakParticleOpts)
 
-                        breakTileAt(floor(tile[1][1]), floor(tile[1][3]))
+                        breakTileAt(floor(tile[1][1]), floor(tile[1][3]), cy)
                         br.tile = nil
                         br.progress = 0
                         damageSelectedItem(1)
@@ -924,11 +1275,22 @@ function love.mousepressed(mx, my, button)
 end
 
 function love.mousereleased(mx, my, button)
+    if MobileUI.isMobile then MobileUI.releaseMouseControls() end
+    if MobileUI.consumeSuppressedRelease(mx, my) then return end
+    if MobileUI.isMobile and MobileUI.isControlAt(mx, my) then
+        if MobileUI.actionAt(mx, my) == "destroy" then
+            MobileUI.setMouseAction(nil)
+        elseif MobileUI.actionAt(mx, my) == "jump" then
+            MobileUI.setMouseJump(false)
+        end
+        return
+    end
     if gamestate == "options" then
         OptMenu:mousereleased(mx, my, button)
     end
     if gamestate == "game" then
-        Inventory:mousereleased(mx, my, button, ItemsModule, countryball, Crafting.open and Crafting or nil)
+        local openStation = Pitkiln.open and Pitkiln or (Firepit.open and Firepit)
+        Inventory:mousereleased(mx, my, button, ItemsModule, countryball, Crafting.open and Crafting or nil, openStation)
     end
 end
 
@@ -954,6 +1316,7 @@ local fadeSpeed = 2
 
 function love.update(dt)
     local mx, my = love.mouse.getPosition()
+    MobileUI.update(dt, mobileControlsActive(), performMobileAction)
     love.timer.sleep(0.001)
     --Audio.update(dt)
     Transition.update(dt)
@@ -975,6 +1338,7 @@ function love.update(dt)
     elseif MultiplayerMenu.shouldStartGame == "client" then
         MultiplayerAPI.startClientGame()
     end
+    MultiplayerAPI.update(dt)
     if gamestate == "credits" then
         CreditsMenu.update(dt)
         Audio.switchSong("credits")
@@ -1047,8 +1411,9 @@ function love.update(dt)
             Particles.updateFire(dt)
             Achievement:update(dt)
             updateDirtToGrass(dt)
+            updateWetSoil(dt)
             local dtSpeed = camera.speed * dt
-            local lki = love.keyboard.isDown
+            local lki = mobileKeyboard.isDown
             if camera.free then
                 local forward = camera:getForward()
                 local right = camera:getRight()
@@ -1085,7 +1450,7 @@ function love.update(dt)
                 if lki("w") then camera.pitch = camera.pitch - sp end
                 if lki("s") then camera.pitch = camera.pitch + sp end
                 camera.pitch = clamp(camera.pitch, -1.2, 1.2)
-                countryball.update(dt, love.keyboard, Map.heights, materials, getTileAt, Placements, camera, healthBar)
+                countryball.update(dt, mobileKeyboard, Map.heights, materials, getTileAt, Placements, camera, healthBar)
                 local zoom = camera.zoom
                 local d, h = 12 / zoom, 15 / zoom
                 local yaw, pitch = camera.yaw, camera.pitch
@@ -1106,17 +1471,6 @@ function love.update(dt)
             end
             Knapping:update(dt)
             mobs.update(dt, getTileAt)
-            local cue = Collision.updateEntity
-            cue(countryball, dt, Map.tileGrid)
-            for _, t in ipairs(itemsOnGround) do
-                cue(t, dt, Map.tileGrid)
-            end
-            for _, p in ipairs(Props.props) do
-                cue(p, dt, Map.tileGrid)
-            end
-            for _, e in ipairs(mobs.entities) do
-                cue(e, dt, Map.tileGrid)
-            end
             iAmMad(dt)
             countryball.networkSync(MultiplayerMenu, dt)
             countryball.updateRemotePlayers(dt)
@@ -1192,51 +1546,18 @@ function getTileUnderCursor(mx, my, maxDistance)
     end
 end
 
-local placementMeshFormat = {
-    {"VertexPosition", "float", 2},
-    {"VertexTexCoord", "float", 2},
-    {"VertexColor", "float", 4},
-}
-
-local function drawPlacementFace(placement, faceIndex, faceVerts)
-    local texture = placement.texture or materials[placement.type]
-    if not texture then
-        lg.polygon("fill", faceVerts)
-        return
-    end
-
-    placement.faceMeshes = placement.faceMeshes or {}
-    local mesh = placement.faceMeshes[faceIndex]
-    if not mesh then
-        mesh = lg.newMesh(placementMeshFormat, 4, "fan", "dynamic")
-        placement.faceMeshes[faceIndex] = mesh
-    end
-
-    local vertices = placement.faceVertices and placement.faceVertices[faceIndex]
-    if not vertices then
-        vertices = {
-            {0, 0, 0, 0, 1, 1, 1, 1},
-            {0, 0, 1, 0, 1, 1, 1, 1},
-            {0, 0, 1, 1, 1, 1, 1, 1},
-            {0, 0, 0, 1, 1, 1, 1, 1},
-        }
-        placement.faceVertices = placement.faceVertices or {}
-        placement.faceVertices[faceIndex] = vertices
-    end
-
-    for i = 1, 4 do
-        vertices[i][1], vertices[i][2] = faceVerts[(i - 1) * 2 + 1], faceVerts[(i - 1) * 2 + 2]
-    end
-    mesh:setVertices(vertices)
-    mesh:setTexture(texture)
-    lg.draw(mesh)
-end
-
 skyBox.load()
 nightCycle.load()
 
-function drawTiles(shaderOverride)
+function drawTiles(shaderOverride, tint)
+    activeWorldShader = shaderOverride
+    worldMeshDrawCount = 0
+    activeWorldTint[1] = getTintChannel(tint, 1, "r")
+    activeWorldTint[2] = getTintChannel(tint, 2, "g")
+    activeWorldTint[3] = getTintChannel(tint, 3, "b")
+    activeWorldTint[4] = getTintChannel(tint, 4, "a")
     camera:updateProjectionConstants()
+    if not shaderOverride then verts.sendCameraUniforms(verts.terrainShader, camera) end
     lg.clear(false, true, false)
     lg.setDepthMode("lequal", true)
     if visible_idk.skyBox then
@@ -1248,11 +1569,7 @@ function drawTiles(shaderOverride)
         lg.setDepthMode("lequal", true)
     end
     nightCycle.draw(lg.getWidth(), lg.getHeight(), camera)
-    lg.setColor(1, 1, 1, 1)
-    for i = 1, preloadedTileCount do
-        local t = preloadedTiles[i]
-        if t.mesh then lg.draw(t.mesh) end
-    end
+    lg.setColor(activeWorldTint[1], activeWorldTint[2], activeWorldTint[3], activeWorldTint[4])
     for i = 1, preloadedTerrainBatchCount do
         verts.drawTerrainMesh(preloadedTerrainBatches[i].mesh, shaderOverride, camera)
     end
@@ -1262,7 +1579,14 @@ function drawTiles(shaderOverride)
     for i = 1, preloadedTileCount do
         local water = preloadedTiles[i]
         if water.mesh and water.isWater then
-            renderQueue[#renderQueue + 1] = { dist = water.dist, kind = "water", obj = water }
+            local v = water.verts
+            local wx = (v[0] + v[3] + v[6] + v[9]) * 0.25
+            local wy = (v[1] + v[4] + v[7] + v[10]) * 0.25
+            local wz = (v[2] + v[5] + v[8] + v[11]) * 0.25
+            local _, _, depth = camera:project3D(wx, wy, wz)
+            if depth then
+                renderQueue[#renderQueue + 1] = { dist = depth, kind = "water", obj = water }
+            end
         end
     end
     local function getObjDepth(obj)
@@ -1285,7 +1609,6 @@ function drawTiles(shaderOverride)
     addToQueue(countryball, "player")
     for _, rp in pairs(countryball.remotePlayers) do addToQueue(rp, "remotePlayer") end
     for i = 1, #placementEntries do addToQueue(placementEntries[i], "placement") end
-    for _, st in ipairs(Structures.placed) do addToQueue(st, "structure") end
 
     table.sort(renderQueue, function(a, b)
         return a.dist > b.dist
@@ -1300,14 +1623,17 @@ function drawTiles(shaderOverride)
             verts.drawTerrainMesh(e.mesh, shaderOverride, camera)
         elseif entry.kind == "water" then
             local uv = e.uvOffset
+            lg.setColor(activeWorldTint[1], activeWorldTint[2], activeWorldTint[3], activeWorldTint[4])
+            lg.setDepthMode("lequal", false)
             verts.drawWaterMesh(e.mesh, uv.u, uv.v, shaderOverride, camera)
+            lg.setDepthMode("lequal", true)
         elseif entry.kind == "placement" then
             lg.setColor(1, 1, 1, 1)
-            for faceIndex, faceVerts in ipairs(e.faces) do
-                drawPlacementFace(e, faceIndex, faceVerts)
+            for faceIndex = 1, #e.faces do
+                drawPlacementFace(e, faceIndex)
             end
         elseif entry.kind == "prop" then
-            Props.drawProps({e}, drawWithStencil)
+            Props.drawProps({e}, drawWithStencil, drawWorldQuad)
         elseif entry.kind == "item" then
             local img = ItemsModule.getItemImage(e.type)
             drawWithStencil(e.x, e.y, e.z, img, false)
@@ -1319,8 +1645,6 @@ function drawTiles(shaderOverride)
             if img then drawWithStencil(e.x, e.y, e.z, img, e.flip) end
         elseif entry.kind == "mob" then
             mobs.draw(drawWithStencil, e)
-        elseif entry.kind == "structure" then
-            Structures.drawOne(e, drawWithStencil)
         end
     end
 
@@ -1329,10 +1653,13 @@ function drawTiles(shaderOverride)
 
     ModAPI.runHooks("draw")
     lg.setDepthMode("lequal", true)
+    lg.setColor(1, 1, 1, 1)
+    activeWorldShader = nil
+    activeWorldTint[1], activeWorldTint[2], activeWorldTint[3], activeWorldTint[4] = 1, 1, 1, 1
 end
 
 local function drawPlacementGhost(cx, cy, cz)
-    if pauseOpen or Crafting.open or Knapping.open or Pottery.open or StructureUI.open then return end
+    if pauseOpen or Crafting.open or Knapping.open or Pottery.open then return end
 
     local slot = Inventory:getSelected()
     if not slot or not Placements.isPlaceable(slot.type) then return end
@@ -1382,7 +1709,8 @@ function mainGame()
     Crafting:draw(Inventory, itemTypes, items)
     Knapping:draw(Inventory, itemTypes)
     Pottery:draw(Inventory, itemTypes)
-    StructureUI:draw(Inventory, itemTypes)
+    Firepit:draw(Inventory, itemTypes)
+    Pitkiln:draw(Inventory, itemTypes)
     if not Knapping.open and not Pottery.open then
         Inventory:draw(itemTypes)
     end
@@ -1391,7 +1719,7 @@ function mainGame()
         local alpha = pauseProgress * 0.9
         lg.setColor(0, 0, 0, 0.5 * alpha)
         lg.rectangle("fill", 0, 0, base_width, base_height)
-        lg.draw(pauseImage, 675, 215)
+        lg.draw(pauseImage, base_width - 200, (base_height - pauseImage:getHeight()) / 2)
         local centerX = base_width / 2
         local startY = base_height * 0.35
         local spacing = menuSpacing * 0.9
@@ -1464,7 +1792,7 @@ function menuScreen()
         utils.drawTextWithBorder(text,x,y + buttonHeight/2 - font:getHeight()/2,buttonWidth,"center",{0, 0, 0},textColor)
     end
 
-    local text = "2026 REVIVAL"
+    local text = "2026 REBOOT" --DELUXE VARIANT
     utils.drawTextWithBorder(text, base_width - font:getWidth(text) - 10, base_height - 30, base_width)
 
     lg.push()
@@ -1486,7 +1814,7 @@ local function worldSelectScreen()
     local startY = 80
     local spacing = 35
     if #worldList == 0 then
-        utils.drawTextWithBorder("No worlds found. Press 'C' to create.", 50, startY)
+        utils.drawTextWithBorder("No worlds found.\nPress 'C' to create.", 50, startY)
     else
         for i, name in ipairs(worldList) do
             local isSelected = (i == selectedWorldIndex)
@@ -1588,6 +1916,9 @@ function love.draw()
     if visible_idk.cursor then
         Cursor.draw()
     end
+    if mobileControlsActive() then
+        MobileUI.draw()
+    end
 end
 function love.load()
     camera:updateProjectionConstants(love.graphics.getDimensions())
@@ -1603,6 +1934,7 @@ function love.load()
         Map.baseplateTiles = loaded
         Map.tileGrid = loadedTileGrid
         Map.mapSeed = meta.seed
+        worldMapDirty = false
         currentWorldName = "default"
         if not Map.baseplateTiles._tileChunks then
             local tileChunks = {}
@@ -1621,25 +1953,13 @@ function love.load()
             end
             Map.baseplateTiles._tileChunks = tileChunks
         end
-        Placements.placed = Mapsave.loadPlacements(currentWorldName) or {}
-        for _, b in ipairs(Placements.placed) do
-            b.texture = materials[b.type] or materials.stone
-        end
-        local savedProps = Mapsave.loadProps(currentWorldName)
-        if savedProps then
-            Props.loadSavedProps(savedProps)
-        else
-            Props.clearProps()
-            Props.spawnProps(1000, bw, bh, getTileAt)
-        end
-
-        Structures.deserialize(Mapsave.loadStructures(currentWorldName))
+        loadWorldState(currentWorldName, 1000)
     else
         Map.createBaseplate(bw, bh, Map.mapSeed, "normal", materials, Placements)
         Props.clearProps()
-        Props.spawnProps(1000, bw, bh, getTileAt)
+        Props.spawnProps(1250, bw, bh, getTileAt)
+        mobs.spawnRandom(bw, bh, getTileAt)
     end
-    mobs.spawn("racoon_dog", 14, 14, getTileAt)
     Cursor.load()
     font = lg.newFont("font/font.ttf", 26)
     lg.setFont(font)
@@ -1655,6 +1975,8 @@ function love.load()
         Placements = Placements,
         Props = Props,
         countryball = countryball,
+        Items = ItemsModule,
+        NightCycle = nightCycle,
         materials = materials,
         updateTileMeshes = updateTileMeshes,
         refreshWorldList = refreshWorldList,
@@ -1685,7 +2007,32 @@ function love.mousemoved(x, y, dx, dy)
     end
 end
 
+function love.touchpressed(id, x, y)
+    if not mobileControlsActive() then return end
+    local consumed, action = MobileUI.touchpressed(id, x, y)
+    if consumed and action then
+        MobileUI.noteAction(x, y)
+        if action ~= "jump" then performMobileAction(action) end
+    end
+end
+
+function love.touchmoved(id, x, y, dx, dy)
+    MobileUI.touchmoved(id, x, y, dx, dy, camera)
+end
+
+function love.touchreleased(id)
+    MobileUI.touchreleased(id)
+end
+
 function love.wheelmoved(x, y)
+    if Console.active then
+        Console:wheelmoved(x, y)
+        return
+    end
+    if gamestate == "help" then
+        HelpMenu.wheelmoved(x, y)
+        return
+    end
     camera.zoom = camera.zoom - y * 0.1
     if camera.zoom < 0.5 then camera.zoom = 0.5 end
     if camera.zoom > 2.5 then camera.zoom = 2.5 end
@@ -1693,6 +2040,9 @@ end
 
 function love.keypressed(key)
     ModAPI.runHooks("keypressed", key)
+    if Console.active and Console:keypressed(key) then
+        return
+    end
     if gamestate == "menu" then
         local maxPerRow = 2
 
@@ -1776,6 +2126,15 @@ function love.keypressed(key)
             end)
         end
     elseif gamestate == "game" then
+        local openStation = Pitkiln.open and Pitkiln or (Firepit.open and Firepit)
+        if openStation then
+            if key == "escape" then
+                openStation:toggle()
+            else
+                Inventory:keypressed(key, itemTypes)
+            end
+            return
+        end
         if key == "escape" and Knapping.open then
             Knapping:toggle()
             return
@@ -1786,10 +2145,6 @@ function love.keypressed(key)
         end
         if key == "escape" and Pottery.open then
             Pottery:toggle()
-            return
-        end
-        if key == "escape" and StructureUI.open then
-            StructureUI:close()
             return
         end
         if key == "k" then
@@ -1824,6 +2179,7 @@ function love.keypressed(key)
                 elseif choice == "Leave" then
                     pauseOpen = false
                     love.mouse.setVisible(false)
+                    saveWorldState(currentWorldName, true)
                     Transition.startFade(0.5, function()
                         gamestate = "menu"
                     end)
@@ -1836,17 +2192,16 @@ function love.keypressed(key)
             end
             return
         end
-        if key == "e" and not Knapping.open then Crafting:toggle() end
+        if key == "e" and (Crafting.open or not (Knapping.open or Pottery.open)) then
+            Crafting:toggle()
+        end
         --if key == "p" and not Knapping.open and not Crafting.open then Pottery:toggle() end
         Inventory:keypressed(key, itemTypes)
 
         --if key == "q" then healthBar:damageHealth(1) end
 
         if key == "f5" then
-            Mapsave.save(Map.baseplateTiles, materials, currentWorldName, {seed = Map.mapSeed})
-            Mapsave.savePlacements(Placements.placed, currentWorldName)
-            Mapsave.saveProps(Props.props, currentWorldName)
-            Mapsave.saveStructures(Structures.serialize(), currentWorldName)
+            saveWorldState(currentWorldName, true)
         end
 
         if key == "escape" then
@@ -1877,6 +2232,7 @@ function love.keypressed(key)
             end)
         end
     elseif gamestate == "help" then
+        HelpMenu.keypressed(key)
         if key == "escape" then
             HelpMenu.toggle(false)
             Transition.startFade(0.5, function()
@@ -1913,10 +2269,7 @@ function love.keypressed(key)
                 healthBar:setHealth(healthBar.maxHealth)
                 hungerBar:setHunger(hungerBar.maxHunger)
                 if currentWorldName then
-                    Mapsave.saveCountryball(countryball, currentWorldName)
-                    Mapsave.saveInventory(Inventory, currentWorldName)
-                    Mapsave.savePlacements(Placements.placed, currentWorldName)
-                    Mapsave.saveStructures(Structures.serialize(), currentWorldName)
+                    saveWorldState(currentWorldName, true)
                 end
                 playerIsDead = false
                 Transition.startFade(0.5, function()

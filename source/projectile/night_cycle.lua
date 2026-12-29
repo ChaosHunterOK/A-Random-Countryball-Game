@@ -33,6 +33,13 @@ function night.update(dt)
     end
 end
 
+function night.setTime(time)
+    if type(time) ~= "number" then return false end
+    night.time = time % night.dayLength
+    night.update(0)
+    return true
+end
+
 function night.getTextureMultiplier()
     local light = night.light
     local multiplier = {}

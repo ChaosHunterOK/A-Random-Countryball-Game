@@ -4,6 +4,7 @@ local crafting_recipes = require("source.hud.recipes.crafting")
 local utils = require("source.utils.utils")
 local tweens = require("source.utils.tweens")
 local Audio = require("source.audio")
+local ModAPI = require("source.api.mod")
 local Crafting = {}
 Crafting.open = false
 Crafting.anim = 0
@@ -12,12 +13,26 @@ Crafting.duration = 0.525
 Crafting.bgAlpha = 0
 Crafting.slots = {nil, nil, nil, nil}
 Crafting.craftedItem = nil
-Crafting.invBar = lg.newImage("image/bar/inv.png")
-Crafting.outputBar = lg.newImage("image/bar/give.png")
+Crafting.invBar = lg.newImage("image/ui/bar/inv.png")
+Crafting.outputBar = lg.newImage("image/ui/bar/give.png")
 Crafting.recipes = crafting_recipes.recipes
 Crafting.draggingSlot = nil
 Crafting.hoveredItem = nil
 Crafting.previewItem = nil
+
+local function canStoreItem(inventory, itemType, count, itemTypes)
+    local stackLimit = (itemTypes[itemType] and itemTypes[itemType].stack) or 1
+    local capacity = 0
+    for i = 1, inventory.maxSlots do
+        local slot = inventory.items[i]
+        if not slot then
+            capacity = capacity + stackLimit
+        elseif slot.type == itemType then
+            capacity = capacity + stackLimit - slot.count
+        end
+    end
+    return capacity >= count
+end
 
 function Crafting:animateToOpen(open)
     tweens.cancelProperty(self, "anim")
@@ -265,7 +280,7 @@ function Crafting:mousepressed(mx, my, button, inventory, itemTypes, itemsModule
                     end
 
                 elseif button == 1 then
-                    local temp = {
+                    local replaced = {
                         type = slot.type,
                         count = slot.count,
                         durability = slot.durability
@@ -275,9 +290,14 @@ function Crafting:mousepressed(mx, my, button, inventory, itemTypes, itemsModule
                         count = inventory.heldCount,
                         durability = inventory.heldDurability
                     }
-                    inventory.heldItem = temp.type
-                    inventory.heldCount = temp.count
-                    inventory.heldDurability = temp.durability
+                    inventory:clearHeld()
+                    if canStoreItem(inventory, replaced.type, replaced.count, itemTypes) then
+                        inventory:add(replaced.type, replaced.count, itemTypes, replaced.durability)
+                    else
+                        itemsModule.dropItem(countryball.x + 0.6, countryball.y + 0.5,
+                            countryball.z + 0.1, replaced.type, replaced.count, replaced.durability)
+                    end
+                    self.craftedItem = self:checkRecipe()
                 end
                 return
             end
@@ -319,7 +339,14 @@ end
 end]]
 
 function Crafting:checkRecipe()
-    for _, recipe in ipairs(self.recipes) do
+    local recipes = {}
+    for _, recipe in ipairs(self.recipes) do recipes[#recipes + 1] = recipe end
+    for _, recipe in ipairs(ModAPI.list("recipe")) do
+        if (recipe.category or "crafting") == "crafting" then
+            recipes[#recipes + 1] = recipe
+        end
+    end
+    for _, recipe in ipairs(recipes) do
         local match = true
         for i = 1, 4 do
             local slot = self.slots[i]

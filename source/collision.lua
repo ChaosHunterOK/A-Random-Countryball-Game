@@ -158,6 +158,30 @@ function collision.resolveVerts(entity, tileGrid)
     local height = getQuadHeight(entity.x, entity.z, tile)
     local entityY = entity.y or 0
     local eps = 1e-3
+
+    local dugFloor = nil
+    for blockY, isDug in pairs(tile.dugBlocks or {}) do
+        if isDug and type(blockY) == "number"
+            and blockY >= 0
+            and entityY < height - 0.25
+            and blockY < height - 0.25
+            and entityY + (entity.h or 1) > blockY
+            and (not dugFloor or blockY > dugFloor) then
+            dugFloor = blockY
+        end
+    end
+
+    if dugFloor then
+            local velY = entity.velocityY or 0
+            if entityY <= dugFloor + eps and velY <= 0 then
+                entity.y = dugFloor
+                entity.velocityY = 0
+                entity.onGround = true
+            else
+                entity.onGround = false
+            end
+            return
+    end
     
     if entityY < height + eps then
         entity.y = height
@@ -235,7 +259,12 @@ function collision.resolveBlocks(entity, blocks)
             end
             entity.vz = 0
         elseif axis == "y" then
-            if entity.y > (bMinY + bMaxY) * 0.5 then
+            local velocityY = entity.velocityY or 0
+            if velocityY <= 0 and entity.y <= bMinY + 0.05 then
+                entity.y = bMaxY
+                entity.velocityY = 0
+                entity.onGround = true
+            elseif entity.y > (bMinY + bMaxY) * 0.5 then
                 entity.y = bMaxY
                 entity.velocityY = 0
                 entity.onGround = true

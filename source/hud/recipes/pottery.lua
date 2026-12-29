@@ -2,7 +2,7 @@ local recipe = {}
 recipe.recipes = {
     {
         name = "Clay Bowl",
-        output = "clay_bowl_unfired",
+        output = "clay_bowl",
         input = {
             nil,  nil, nil, nil, nil,
             nil,  nil, nil, nil, nil,
@@ -13,7 +13,7 @@ recipe.recipes = {
     },
     {
         name = "Clay Brick",
-        output = "clay_brick_unfired",
+        output = "clay_brick",
         input = {
             nil, nil, nil, nil, nil,
             true, true, true, true, true,
@@ -24,7 +24,7 @@ recipe.recipes = {
     },
     {
         name = "Clay Plate",
-        output = "clay_plate_unfired",
+        output = "clay_plate",
         input = {
             nil, nil, nil, nil, nil,
             nil, nil, nil, nil, nil,
@@ -35,7 +35,7 @@ recipe.recipes = {
     },
     {
         name = "Clay Cup",
-        output = "clay_cup_unfired",
+        output = "clay_cup",
         input = {
             nil, nil, true, nil, nil,
             true, nil, nil, true, nil,
@@ -46,7 +46,7 @@ recipe.recipes = {
     },
     {
         name = "Clay Pot",
-        output = "clay_pot_unfired",
+        output = "clay_pot",
         input = {
             nil, true, true, true, nil,
             true, nil, nil, nil, true,
@@ -57,7 +57,7 @@ recipe.recipes = {
     },
     {
         name = "Clay Jar",
-        output = "clay_jar_unfired",
+        output = "clay_jar",
         input = {
             nil, nil, true, nil, nil,
             nil, true, nil, true, nil,
@@ -68,7 +68,7 @@ recipe.recipes = {
     },
     {
         name = "Furnace Brick",
-        output = "clay_furnace_brick_unfired",
+        output = "clay_furnace_brick",
         input = {
             true, true, true, true, true,
             true, nil, nil, nil, true,

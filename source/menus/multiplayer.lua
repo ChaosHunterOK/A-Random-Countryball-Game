@@ -1,10 +1,25 @@
-local love = require"love"
+local love = require("love")
 local lg = love.graphics
 local utils = require("source.utils.utils")
+local json = require("source.utils.dkjson")
 
 local ok_enet, enet = pcall(require, "enet")
 
 local DEFAULT_PORT = "6789"
+local CONNECT_TIMEOUT = 10
+local MAX_LOG_LINES = 8
+
+local RELIABLE_SYS_EVENTS = {
+    tile_break = true,
+    block_place = true,
+    block_break = true,
+    prop_hit = true,
+    prop_remove = true,
+    prop_plant = true,
+    snapshot = true,
+    item_drop = true,
+    item_remove = true,
+}
 
 local MultiplayerMenu = {
     mode = "select",
@@ -23,6 +38,10 @@ local MultiplayerMenu = {
     log = {},
     localIPs = {},
     connectElapsed = 0,
+    shouldStartGame = nil,
+    mapSeed = nil,
+    receivedSeed = nil,
+    pendingSnapshots = nil,
     onReceive = nil,
     onPeerConnect = nil,
     onPeerDisconnect = nil,
@@ -76,8 +95,20 @@ local function getLocalIPs()
     return ips
 end
 
+local function hasExplicitPort(address)
+    if address:match("^%[.+%]:%d+$") then return true end
+    local hostPart, portPart = address:match("^([^:]+):(%d+)$")
+    --wow
+    return hostPart ~= nil and portPart ~= nil
+end
+
 local function serialize(t)
     if type(t) == "string" then return t end
+    if type(t) ~= "table" then return tostring(t) end
+
+    local ok, encoded = pcall(json.encode, t, { indent = false })
+    if ok and type(encoded) == "string" then return encoded end
+
     local parts = {}
     for k, v in pairs(t) do
         table.insert(parts, tostring(k).."="..tostring(v))
@@ -86,6 +117,13 @@ local function serialize(t)
 end
 
 local function deserialize(s)
+    if type(s) ~= "string" or s == "" then return {} end
+
+    local first = s:sub(1, 1)
+    if first == "{" or first == "[" then
+        local ok, data = pcall(json.decode, s)
+        if ok and type(data) == "table" then return data end
+    end
     local t = {}
     for pair in s:gmatch("[^&]+") do
         local k, v = pair:match("^([^=]+)=(.*)$")
@@ -104,9 +142,19 @@ local function deserialize(s)
     return t
 end
 
+local function sendPayload(peer, payload, reliable)
+    if not peer then return false end
+    local flag = (reliable == false) and "unsequenced" or "reliable"
+    local channel = (reliable == false) and 1 or 0
+    local ok, sent = pcall(peer.send, peer, payload, channel, flag)
+    return ok and sent ~= nil
+end
+
 function MultiplayerMenu:addLog(msg)
     table.insert(self.log, msg)
-    if #self.log > 8 then table.remove(self.log, 1) end
+    while #self.log > MAX_LOG_LINES do
+        table.remove(self.log, 1)
+    end
 end
 
 function MultiplayerMenu:setStatus(msg)
@@ -117,6 +165,7 @@ end
 function MultiplayerMenu.load()
     if not ok_enet then
         MultiplayerMenu.statusMessage = "ENet not available on this system"
+        MultiplayerMenu.statusTimer = 4
     end
 end
 
@@ -125,12 +174,22 @@ function MultiplayerMenu:startHost()
         self:setStatus("Networking unavailable (enet failed to load)")
         return
     end
-    local port = tonumber(self.portInput) or tonumber(DEFAULT_PORT)
+
+    local port = tonumber(self.portInput)
+    if not port or port < 1 or port > 65535 then
+        self:setStatus("Port must be between 1 and 65535")
+        return
+    end
+    port = math.floor(port)
+    self.portInput = tostring(port)
+
     local ok, host = pcall(enet.host_create, "0.0.0.0:"..port, 32, 2)
     if not ok or not host then
         self:setStatus("Failed to host on port "..port)
         return
     end
+
+    self:disconnect(true)
     self.host = host
     self.isServer = true
     self.peers = {}
@@ -168,12 +227,12 @@ function MultiplayerMenu:startJoin()
         self:setStatus("Networking unavailable (enet failed to load)")
         return
     end
-    local address = self.ipInput:match("^%s*(.-)%s*$") -- trim
+    local address = self.ipInput:match("^%s*(.-)%s*$")
     if address == "" then
         self:setStatus("Enter an address to connect to")
         return
     end
-    if not address:find(":") then
+    if not hasExplicitPort(address) then
         address = address..":"..DEFAULT_PORT
     end
     local ok, host = pcall(enet.host_create, nil, 1, 2)
@@ -183,13 +242,16 @@ function MultiplayerMenu:startJoin()
     end
     local okc, peer = pcall(host.connect, host, address, 2)
     if not okc or not peer then
+        pcall(host.flush, host)
         self:setStatus("Failed to connect to "..address)
         return
     end
+    self:disconnect(true)
     self.host = host
     self.peer = peer
     self.isServer = false
     self.localId = nil
+    self.receivedSeed = nil
     self.mode = "connecting"
     self.connectElapsed = 0
     self.log = {}
@@ -198,8 +260,8 @@ function MultiplayerMenu:startJoin()
     self:addLog(" and the host's port is reachable/allowed.)")
 end
 
-function MultiplayerMenu:disconnect()
-    if self.onDisconnected then self.onDisconnected() end
+function MultiplayerMenu:disconnect(preserveLog)
+    local hadSession = self.host ~= nil or self.peer ~= nil
     if self.peer then
         pcall(self.peer.disconnect_now, self.peer)
     end
@@ -208,6 +270,10 @@ function MultiplayerMenu:disconnect()
             pcall(p.disconnect_now, p)
         end
     end
+    if self.host then
+        pcall(self.host.flush, self.host)
+    end
+
     self.host = nil
     self.peer = nil
     self.peers = {}
@@ -217,19 +283,25 @@ function MultiplayerMenu:disconnect()
     self.localId = nil
     self.isServer = false
     self.mode = "select"
-    self.log = {}
+    if not preserveLog then
+        self.log = {}
+    end
     self.localIPs = {}
     self.connectElapsed = 0
-end
+    self.pendingSnapshots = nil
+    self.shouldStartGame = nil
 
-function MultiplayerMenu:shutdown()
-    if self.host then
-        self:disconnect()
+    if hadSession and self.onDisconnected then
+        self.onDisconnected()
     end
 end
 
+function MultiplayerMenu:shutdown()
+    self:disconnect(false)
+end
+
 function MultiplayerMenu:isActive()
-    return self.host ~= nil
+    return self.host ~= nil and self:isConnected()
 end
 
 function MultiplayerMenu:isConnected()
@@ -239,24 +311,26 @@ end
 function MultiplayerMenu:send(data, reliable)
     if not self.host then return end
     local payload = serialize(data)
-    local flag = (reliable == false) and "unsequenced" or "reliable"
-    local channel = (reliable == false) and 1 or 0
     if self.isServer then
         for p in pairs(self.peers) do
-            p:send(payload, channel, flag)
+            sendPayload(p, payload, reliable)
         end
     elseif self.peer then
-        self.peer:send(payload, channel, flag)
+        sendPayload(self.peer, payload, reliable)
     end
 end
 
+function MultiplayerMenu:sendToPeer(peer, data, reliable)
+    if not peer or not self.host then return false end
+    return sendPayload(peer, serialize(data), reliable)
+end
+
 function MultiplayerMenu:relay(excludePeer, data, reliable)
+    if not self.host then return end
     local payload = serialize(data)
-    local flag = (reliable == false) and "unsequenced" or "reliable"
-    local channel = (reliable == false) and 1 or 0
     for p in pairs(self.peers) do
         if p ~= excludePeer then
-            p:send(payload, channel, flag)
+            sendPayload(p, payload, reliable)
         end
     end
 end
@@ -264,21 +338,31 @@ end
 function MultiplayerMenu:update(dt)
     if self.statusTimer > 0 then
         self.statusTimer = self.statusTimer - dt
-        if self.statusTimer <= 0 then self.statusMessage = "" end
+        if self.statusTimer <= 0 then
+            self.statusMessage = ""
+            self.statusTimer = 0
+        end
     end
 
     if not self.host then return end
 
     if self.mode == "connecting" then
         self.connectElapsed = (self.connectElapsed or 0) + dt
-        if self.connectElapsed > 10 then
-            self:setStatus("Connection timed out. Check the IP/port, that the host is running, and any firewall (ZeroTier/router) blocking UDP.")
-            self:disconnect()
+        if self.connectElapsed > CONNECT_TIMEOUT then
+            self:setStatus("Connection timed out. Check IP/port, host status, and UDP firewall.")
+            self:disconnect(true)
+            self:addLog("Connection timed out.")
             return
         end
     end
 
-    local event = self.host:service(0)
+    local okService, event = pcall(self.host.service, self.host, 0)
+    if not okService then
+        self:setStatus("Network service error")
+        self:disconnect(true)
+        return
+    end
+
     while event do
         if event.type == "connect" then
             if self.isServer then
@@ -287,26 +371,34 @@ function MultiplayerMenu:update(dt)
                 self.peerIds[event.peer] = id
                 self.peers[event.peer] = event.peer
                 self.peerCount = countPeers(self.peers)
-                event.peer:send(serialize({sys = "assign_id", id = id, seed = self.mapSeed}), 0, "reliable")
+                sendPayload(event.peer, serialize({ sys = "assign_id", id = id, seed = self.mapSeed }), true)
                 self:addLog("Player connected ("..self.peerCount.." total)")
                 if self.onPeerConnect then self.onPeerConnect(event.peer, id) end
             else
                 self.mode = "connected"
+                self.connectElapsed = 0
                 self:addLog("Connected to host!")
             end
         elseif event.type == "receive" then
             local data = deserialize(event.data)
             if self.isServer then
-                data.id = self.peerIds[event.peer]
-                self:relay(event.peer, data, false)
+                local senderId = self.peerIds[event.peer]
+                --this should prevent stuff
+                if data.sys == "assign_id" or data.sys == "leave" then
+                    data.sys = nil
+                end
+                if data.sys ~= "prop_hit" and data.sys ~= "prop_remove" then
+                    data.id = senderId
+                end
+                local reliable = data.sys ~= nil and RELIABLE_SYS_EVENTS[data.sys] == true
+                self:relay(event.peer, data, reliable)
                 if self.onReceive then self.onReceive(data, event.peer) end
             else
                 if data.sys == "assign_id" then
                     self.localId = data.id
                     self.receivedSeed = data.seed
-                    self.shouldStartGame = "client"
-                else
-                    if self.onReceive then self.onReceive(data, event.peer) end
+                elseif self.onReceive then
+                    self.onReceive(data, event.peer)
                 end
             end
         elseif event.type == "disconnect" then
@@ -316,15 +408,19 @@ function MultiplayerMenu:update(dt)
                 self.peerIds[event.peer] = nil
                 self.peerCount = countPeers(self.peers)
                 self:addLog("Player disconnected ("..self.peerCount.." total)")
-                self:relay(event.peer, {sys = "leave", id = id}, true)
-                if self.onReceive then self.onReceive({sys = "leave", id = id}) end
+                self:relay(event.peer, { sys = "leave", id = id }, true)
+                if self.onReceive then self.onReceive({ sys = "leave", id = id }) end
                 if self.onPeerDisconnect then self.onPeerDisconnect(event.peer, id) end
             else
                 self:addLog("Disconnected from host")
-                self:disconnect()
+                self:disconnect(true)
+                break
             end
         end
-        event = self.host and self.host:service(0) or nil
+
+        if not self.host then break end
+        okService, event = pcall(self.host.service, self.host, 0)
+        if not okService then break end
     end
 end
 
@@ -353,19 +449,20 @@ function MultiplayerMenu:keypressed(key)
         end
     elseif self.mode == "hosting" or self.mode == "connecting" or self.mode == "connected" then
         if key == "escape" then
-            self:disconnect()
+            self:disconnect(false)
         end
     end
 end
 
 function MultiplayerMenu:textinput(t)
     if self.mode == "host_setup" then
-        if t:match("%d") and #self.portInput < 5 then
-            self.portInput = self.portInput..t
+        local digits = t:match("%d+")
+        if digits then
+            self.portInput = (self.portInput .. digits):sub(1, 5)
         end
     elseif self.mode == "join_setup" then
-        if t:match("[%w%.:%-]") and #self.ipInput < 48 then
-            self.ipInput = self.ipInput..t
+        if t:match("^[%w%.:%-]+$") then
+            self.ipInput = (self.ipInput .. t):sub(1, 48)
         end
     end
 end

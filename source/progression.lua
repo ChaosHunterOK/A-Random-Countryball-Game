@@ -1,4 +1,5 @@
 local Achievement = require("source.hud.achievement")
+local ModAPI = require("source.api.mod")
 
 local Progression = {}
 local requirementCheckers = {
@@ -32,9 +33,9 @@ Progression.ages = {
         priority = 2,
         unlocks = {
             items = {
-                "clay_bowl", "clay_pot", "clay_brick", "clay_furnace_brick", "clay_plate", "clay_cup", "clay_jar",
-                "clay_bowl_unfired", "clay_pot_unfired", "clay_brick_unfired", "clay_furnace_brick_unfired",
-                "clay_plate_unfired", "clay_cup_unfired", "clay_jar_unfired",
+                "bowl", "pot", "brick", "furnace_brick", "plate", "cup", "jar",
+                "clay_bowl", "clay_pot", "clay_brick", "clay_furnace_brick",
+                "clay_plate", "clay_cup", "clay_jar",
             },
             crafting = {"pottery_crafting"}
         },
@@ -73,8 +74,32 @@ local function newState()
 end
 
 local progressionState = newState()
+local ageRegistry = ModAPI.registry("age")
+local ageRevision = -1
+
+local baseAges = {}
+for id, def in pairs(Progression.ages) do
+    baseAges[id] = def
+end
+local function syncAges()
+    if not ageRegistry then return end
+    for id in pairs(Progression.ages) do
+        Progression.ages[id] = nil
+    end
+    for id, def in pairs(baseAges) do
+        Progression.ages[id] = def
+    end
+    for id, def in pairs(ModAPI.getAll("age")) do
+        Progression.ages[id] = def
+    end
+    ageRevision = ModAPI.revision("age")
+end
+
+if ageRegistry then ageRegistry:onChange(syncAges) end
+syncAges()
 
 function Progression:getCurrentAge()
+    syncAges()
     return self.ages[progressionState.current_age]
 end
 
@@ -107,6 +132,7 @@ function Progression:trackSmelted(itemType)
 end
 
 function Progression:meetsRequirements(ageName)
+    syncAges()
     local age = self.ages[ageName]
     if not age then return false end
 
@@ -138,6 +164,7 @@ function Progression:checkAgeUnlock(ageName)
 end
 
 function Progression:checkAllAgeUnlocks()
+    syncAges()
     local orderedAges = {}
     for ageName in pairs(self.ages) do
         table.insert(orderedAges, ageName)
@@ -156,10 +183,12 @@ function Progression:checkAllAgeUnlocks()
 end
 
 function Progression:isAgeUnlocked(ageName)
+    syncAges()
     return progressionState.ages_unlocked[ageName] or false
 end
 
 function Progression:canCraftItem(itemType, itemTypes)
+    syncAges()
     if not itemTypes or not itemTypes[itemType] then
         return true
     end

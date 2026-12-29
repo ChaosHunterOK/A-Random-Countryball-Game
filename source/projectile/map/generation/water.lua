@@ -150,7 +150,6 @@ function Water.buildTransparent(visibleQuads, fallback)
 end
 
 function Water.draw(mesh, uvU, uvV, shaderOverride, camera)
-    lg.setColor(1, 1, 1, 1)
     local previousShader = lg.getShader()
     local shader = shaderOverride or Water.shader
     if shaderOverride then
