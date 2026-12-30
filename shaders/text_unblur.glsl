@@ -1,7 +1,3 @@
-#ifdef GL_ES
-precision highp float;
-#endif
-
 uniform float threshold;
 uniform float softness;
 uniform vec4 tintColor;

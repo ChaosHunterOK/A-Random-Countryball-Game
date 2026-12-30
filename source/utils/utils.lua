@@ -5,6 +5,7 @@ local floor, sqrt, max, min, abs = math.floor, math.sqrt, math.max, math.min, ma
 local random = math.random
 local sharpTextShader = love.graphics.newShader("shaders/text_unblur.glsl")
 sharpTextShader:send("threshold", 0.5)
+sharpTextShader:send("softness", 0.05)
 sharpTextShader:send("tintColor", {1, 1, 1, 1})
 local lg = love.graphics
 
