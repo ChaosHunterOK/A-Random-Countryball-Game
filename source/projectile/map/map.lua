@@ -45,6 +45,8 @@ Map.biomeToTexture = {
     CoralReef = "waterMedium",
     Atoll = "sandNormal",
     Beach = "sandNormal",
+    CoralBeach = "sandPinkCoral",
+    PebbleBeach = "gravel",
     Marsh = "grassRainforest",
     Desert = "sandNormal",
     GypsumDesert = "sandGypsum",
@@ -63,6 +65,12 @@ Map.biomeToTexture = {
     SnowPeak = "snow",
     Volcanic = "pumice",
     RockyLand = "stone",
+    DarkRock = "stone_dark",
+    GraniteMountains = "granite",
+    GabbroMountains = "gabbro",
+    PorphyryRidges = "porphyry",
+    RhyoliteHighlands = "rhyolite",
+    LimestoneKarst = "limestone",
     Steppe = "grassSteppe"
 }
 
@@ -72,6 +80,8 @@ Map.subsurfaceByBiome = {
     CoralReef = {"sandWet", "sandNormal", "stone"},
     Atoll = {"sandNormal", "sandWet", "stone"},
     Beach = {"sandWet", "sandWet", "stone"},
+    CoralBeach = {"sandWet", "sandPinkCoral", "limestone"},
+    PebbleBeach = {"gravel", "gravel", "stone"},
     Marsh = {"dirt_clay", "dirt_clay", "stone"},
     Desert = {"sandWet", "sandNormal", "stone"},
     GypsumDesert = {"sandWet", "sandGypsum", "stone"},
@@ -90,6 +100,12 @@ Map.subsurfaceByBiome = {
     SnowPeak = {"stone", "stone"},
     Volcanic = {"basalt", "basalt", "stone"},
     RockyLand = {"gravel", "stone", "stone_dark"},
+    DarkRock = {"stone_dark", "basalt", "stone"},
+    GraniteMountains = {"granite", "stone", "stone_dark"},
+    GabbroMountains = {"gabbro", "basalt", "stone"},
+    PorphyryRidges = {"porphyry", "stone", "stone_dark"},
+    RhyoliteHighlands = {"rhyolite", "stone", "basalt"},
+    LimestoneKarst = {"limestone", "stone", "stone_dark"},
     Steppe = {"dirt", "dirt", "stone"},
 }
 
@@ -129,7 +145,8 @@ local function refreshModBiomeOrder()
     table.sort(modBiomeOrder)
 end
 
-function Map.determineBiome(h, t, h2, volc, x, z, isAtoll, isRiverBank)
+function Map.determineBiome(h, t, h2, volc, x, z, isAtoll, isRiverBank, regionNoise)
+    regionNoise = regionNoise or 0
     local ctx = {
         height = h,
         temperature = t,
@@ -166,12 +183,25 @@ function Map.determineBiome(h, t, h2, volc, x, z, isAtoll, isRiverBank)
     end
 
     if h < 2.3 then
-        if h2 < 0.25 then return "RockyLand" end
+        if h2 < 0.25 then
+            if regionNoise < 0 then return "PebbleBeach" end
+            return "RockyLand"
+        end
+        if t > 0.5 and h2 > 0.55 and regionNoise > 0.25 then return "CoralBeach" end
         return "Beach"
     end
 
     if h > 7.5 and h2 < 0.22 and t > 0.2 then return "Mesa" end
     if h > 6.0 and h2 < 0.2 then return "Canyon" end
+
+    if h >= 7.0 then
+        if regionNoise < -0.55 then return "GabbroMountains" end
+        if regionNoise < -0.15 then return "GraniteMountains" end
+        if regionNoise < 0.2 then return "PorphyryRidges" end
+        if regionNoise < 0.55 then return "RhyoliteHighlands" end
+        if regionNoise < 0.78 then return "LimestoneKarst" end
+        return "Highlands"
+    end
 
     if h < 7.0 then
         if t < -0.2 then return "Tundra" end
@@ -180,7 +210,10 @@ function Map.determineBiome(h, t, h2, volc, x, z, isAtoll, isRiverBank)
         if t > 0.25 and h2 < 0.45 then return "Savanna" end
         if h2 > 0.60 then return "Forest" end
         if h2 > 0.35 then return "Grassland" end
-        if h2 < 0.2 then return "RockyLand" end
+        if h2 < 0.2 then
+            if regionNoise > 0.45 then return "DarkRock" end
+            return "RockyLand"
+        end
         return "Plains"
     end
 
@@ -398,8 +431,8 @@ function Map.createBaseplate(width, depth, seed, formatType, materials, Placemen
             local isAtoll = (atollMask_buf[h_index(x, z)] == 1)
             local isRiverBank = (riverBank_buf[h_index(x, z)] == 1)
 
-            local _, tNoise, hNoise, vNoise = getBiomeNoise(x + ox, z + oz)
-            local biomeID = Map.determineBiome(avgH, tNoise, hNoise, vNoise, x, z, isAtoll, isRiverBank)
+            local regionNoise, tNoise, hNoise, vNoise = getBiomeNoise(x + ox, z + oz)
+            local biomeID = Map.determineBiome(avgH, tNoise, hNoise, vNoise, x, z, isAtoll, isRiverBank, regionNoise)
             local biomeDef = ModAPI.biomes[biomeID]
 
             local texName = resolveTexture(materials, biomeID, biomeDef, Map.biomeToTexture[biomeID] or "grassNormal")

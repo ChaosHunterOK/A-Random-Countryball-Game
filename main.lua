@@ -108,12 +108,16 @@ local base_width, base_height = lg.getDimensions()
 local renderDistance = chunkCfg.size * chunkCfg.radius
 local renderDistanceSq = renderDistance * renderDistance
 
-local bw, bh= 250, 250
+local bw, bh= 256, 256
+local propCount = floor(1250 * (bw * bh) / (550 * 550))
+
+collectgarbage("setpause", 130)
 local menuItems = {"Play", "Multiplayer", "Mods", "Skins", "Options", "Credits", "Help", "Quit"}
 local selectedIndex, menuX, menuSpacing = 1, 20, base_height / 8
 local menuCamX, menuCamZ, menuTargetCamX, menuTargetCamZ = 50, 50, 50, 50
 
 local pauseOpen, pauseProgress = false, 0
+Inventory.centered = MobileUI.isMobile
 local function mobileControlsActive()
     return MobileUI.isMobile and gamestate == "game" and not pauseOpen
         and not Crafting.open and not Knapping.open and not Pottery.open
@@ -318,7 +322,7 @@ local function loadWorldState(worldName, fallbackPropCount)
         Props.loadSavedProps(savedProps)
     else
         Props.clearProps()
-        Props.spawnProps(fallbackPropCount or 1250, bw, bh, getTileAt)
+        Props.spawnProps(fallbackPropCount or propCount, bw, bh, getTileAt)
     end
 
     local savedItems = Mapsave.loadDroppedItems(worldName)
@@ -385,7 +389,7 @@ function createNewWorld(name)
     
     Placements.placed = {}
     Props.clearProps()
-    Props.spawnProps(1250, bw, bh, getTileAt)
+    Props.spawnProps(propCount, bw, bh, getTileAt)
     mobs.spawnRandom(bw, bh, getTileAt)
     for i = #itemsOnGround, 1, -1 do itemsOnGround[i] = nil end
     Progression:resetState()
@@ -520,13 +524,22 @@ local function getChunkKey(cx, cz)
     return key
 end
 
+local MESH_REFRESH = 0.1
+local lastView = {time = -1}
+
+local function viewChanged()
+    local v = lastView
+    return v.time < 0 or love.timer.getTime() - v.time >= MESH_REFRESH
+        or abs(camera.x - v.x) > 0.2 or abs(camera.y - v.y) > 0.2 or abs(camera.z - v.z) > 0.2
+        or abs(camera.yaw - v.yaw) > 0.04 or abs(camera.pitch - v.pitch) > 0.04
+        or camera.zoom ~= v.zoom or gamestate ~= v.state
+end
+
 function updateTileMeshes(force)
-    if not force and math.abs(camera.x - lastCamX) < 0.1 and math.abs(camera.z - lastCamZ) < 0.1
-        and math.abs(camera.yaw - (lastCamYaw or 0)) < 0.01 then
-        return
-    end
-    lastCamX, lastCamZ = camera.x, camera.z
-    lastCamYaw = camera.yaw
+    if not force and not viewChanged() then return end
+    local v = lastView
+    v.x, v.y, v.z, v.yaw, v.pitch = camera.x, camera.y, camera.z, camera.yaw, camera.pitch
+    v.zoom, v.state, v.time = camera.zoom, gamestate, love.timer.getTime()
     camera:updateProjectionConstants()
 
     local camChunkX, camChunkZ = getChunkCoord(camera.x), getChunkCoord(camera.z)
@@ -557,7 +570,7 @@ function updateTileMeshes(force)
 
     local quads = verts.generate(tilesToRenderPool, camera, renderDistanceSq, Map.tileGrid, materials)
     preloadedTiles, preloadedTileCount, preloadedTerrainBatches, preloadedTerrainBatchCount =
-        verts.buildBatches(quads, materials.grass or materials.waterSmall)
+        verts.buildBatches(quads, materials.grass or materials.waterSmall, true)
 end
 
 local baseScale = 3
@@ -631,6 +644,8 @@ local function drawPlacementFace(placement, faceIndex)
 end
 
 
+local spriteCorners = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}}
+
 --FIRST TIME IN HISTORY I RECODED THISS (or second)
 local function drawWithStencil(objX, objY, objZ, img, flip, scaleX, scaleY, rotation, alpha, yOffset)
     if not img or (alpha and alpha <= 0) then return end
@@ -661,12 +676,12 @@ local function drawWithStencil(objX, objY, objZ, img, flip, scaleX, scaleY, rota
         rightX, rightZ, upX, upY, upZ =
             rightX * c, rightZ * c, -camera._cosYaw * s, c, camera._sinYaw * s
     end
-    local corners = {
-        {objX - rightX * halfWidth, y, objZ - rightZ * halfWidth},
-        {objX + rightX * halfWidth, y, objZ + rightZ * halfWidth},
-        {objX + rightX * halfWidth + upX * height, y + upY * height, objZ + rightZ * halfWidth + upZ * height},
-        {objX - rightX * halfWidth + upX * height, y + upY * height, objZ - rightZ * halfWidth + upZ * height},
-    }
+    local corners = spriteCorners
+    local c1, c2, c3, c4 = corners[1], corners[2], corners[3], corners[4]
+    c1[1], c1[2], c1[3] = objX - rightX * halfWidth, y, objZ - rightZ * halfWidth
+    c2[1], c2[2], c2[3] = objX + rightX * halfWidth, y, objZ + rightZ * halfWidth
+    c3[1], c3[2], c3[3] = c2[1] + upX * height, y + upY * height, c2[3] + upZ * height
+    c4[1], c4[2], c4[3] = c1[1] + upX * height, y + upY * height, c1[3] + upZ * height
     drawWorldQuad(corners, img, flip, alpha or 1, false, spriteUVs)
 end
 
@@ -864,66 +879,79 @@ local function setSoilDry(tile)
     return true
 end
 
-local function updateWetSoil(dt)
-    local meshDirty = false
-    for i = 1, #Map.baseplateTiles do
-        local tile = Map.baseplateTiles[i]
-        local matName = tile.textureName
-        if soilNames[matName] then
-            if isSoilNearWater(tile) then
-                wetSoilTimers[tile] = WET_SOIL_TIME
-                if setSoilWet(tile) then meshDirty = true end
-            elseif wetSoilNames[matName] then
-                local remaining = wetSoilTimers[tile]
-                if remaining == nil then
-                    remaining = WET_SOIL_TIME
-                else
-                    remaining = remaining - dt
-                end
-                if remaining <= 0 then
-                    wetSoilTimers[tile] = nil
-                    if setSoilDry(tile) then meshDirty = true end
-                else
-                    wetSoilTimers[tile] = remaining
-                end
-            end
-        end
-    end
-
-    for tile in pairs(wetSoilTimers) do
-        if not soilNames[tile.textureName] then
-            wetSoilTimers[tile] = nil
-        end
-    end
-    if meshDirty then updateTileMeshes(true) end
-end
-
 local function scheduleDirt(tile)
     if tile and tile.texture == materials.dirt and tile.biome and not dirtTimers[tile] then
         dirtTimers[tile] = random() * DIRT_TO_GRASS_TIME
     end
 end
 
-local function updateDirtToGrass(dt)
-    for i = 1, #Map.baseplateTiles do
-        local tile = Map.baseplateTiles[i]
-        if tile.textureName == "dirt" and (tile.height == tile.curHeight or (tile.subsurface and tile.subsurface[1] == "dirt")) then
-            scheduleDirt(tile)
+local SOIL_SCAN_PER_FRAME = 2000
+local SOIL_TICK = 0.5
+local soilCursor, soilElapsed = 0, 0
+local soilWorld
+
+local function updateSoil(dt)
+    local meshDirty = false
+    local tiles = Map.baseplateTiles
+    if tiles ~= soilWorld then
+        for tile in pairs(dirtTimers) do dirtTimers[tile] = nil end
+        for tile in pairs(wetSoilTimers) do wetSoilTimers[tile] = nil end
+        soilWorld, soilCursor = tiles, 0
+        collectgarbage("collect")
+    end
+    local total = #tiles
+
+    for _ = 1, min(SOIL_SCAN_PER_FRAME, total) do
+        soilCursor = soilCursor % total + 1
+        local tile = tiles[soilCursor]
+        local matName = tile.textureName
+        if soilNames[matName] then
+            if matName == "dirt" and (tile.height == tile.curHeight or (tile.subsurface and tile.subsurface[1] == "dirt")) then
+                scheduleDirt(tile)
+            end
+            if isSoilNearWater(tile) then
+                wetSoilTimers[tile] = WET_SOIL_TIME
+                if setSoilWet(tile) then meshDirty = true end
+            elseif wetSoilNames[matName] and not wetSoilTimers[tile] then
+                wetSoilTimers[tile] = WET_SOIL_TIME
+            end
         end
     end
-    
-    for tile, t in pairs(dirtTimers) do
-        t = t - dt
-        if t <= 0 then
-            local newGrass = getGrassForBiome(tile)
-            tile.texture = newGrass
-            tile.textureName = biomeToTexture[tile.biome] or "grassNormal"
-            dirtTimers[tile] = nil
-            updateTileMeshes(true)
-        else
-            dirtTimers[tile] = t
+
+    soilElapsed = soilElapsed + dt
+    if soilElapsed >= SOIL_TICK then
+        for tile, t in pairs(dirtTimers) do
+            t = t - soilElapsed
+            if t <= 0 then
+                tile.texture = getGrassForBiome(tile)
+                tile.textureName = biomeToTexture[tile.biome] or "grassNormal"
+                dirtTimers[tile] = nil
+                meshDirty = true
+                worldMapDirty = true
+            else
+                dirtTimers[tile] = t
+            end
         end
+
+        for tile, t in pairs(wetSoilTimers) do
+            if not soilNames[tile.textureName] then
+                wetSoilTimers[tile] = nil
+            elseif isSoilNearWater(tile) then
+                wetSoilTimers[tile] = WET_SOIL_TIME
+            elseif wetSoilNames[tile.textureName] then
+                t = t - soilElapsed
+                if t <= 0 then
+                    wetSoilTimers[tile] = nil
+                    if setSoilDry(tile) then meshDirty = true end
+                else
+                    wetSoilTimers[tile] = t
+                end
+            end
+        end
+        soilElapsed = 0
     end
+
+    if meshDirty then updateTileMeshes(true) end
 end
 
 local function damageSelectedItem(amount)
@@ -971,6 +999,8 @@ local function hasCorrectTool(selected, matName)
     return required and itemDef.toolType == required
 end
 
+local PROP_ACTIVE_DIST_SQ = 36 * 36
+
 function iAmMad(dt)
     for _, placement in ipairs(Placements.placed) do
         if placement.type == "fire_pit" then
@@ -997,8 +1027,13 @@ function iAmMad(dt)
     for _, t in ipairs(itemsOnGround) do
         cue(t, dt, Map.tileGrid, placementBlocks)
     end
+    -- props further away than you can see don't need physics
+    local px, pz = countryball.x, countryball.z
     for _, p in ipairs(Props.props) do
-        cue(p, dt, Map.tileGrid, placementBlocks)
+        local dx, dz = p.x - px, p.z - pz
+        if dx * dx + dz * dz <= PROP_ACTIVE_DIST_SQ then
+            cue(p, dt, Map.tileGrid, placementBlocks)
+        end
     end
     for _, e in ipairs(mobs.entities) do
         cue(e, dt, Map.tileGrid, placementBlocks)
@@ -1006,29 +1041,110 @@ function iAmMad(dt)
 end
 
 local function performMobileAction(action)
-    local w, h = lg.getDimensions()
-    love.mousepressed(w * 0.5, h * 0.5, action == "destroy" and 1 or 2)
+    if action == "craft" then
+        love.keypressed("e")
+        return
+    end
+    local x, y = MobileUI.getAim()
+    love.mousepressed(x, y, action == "destroy" and 1 or 2)
 end
 
-function love.mousepressed(mx, my, button)
-    if mobileControlsActive() then
-        if MobileUI.consumeSuppressedPress(mx, my) then return end
-        local action = MobileUI.actionAt(mx, my)
-        if action then
-            if action == "jump" then
-                MobileUI.setMouseJump(true)
-                return
+local PANEL_STATES = {options=true, skins=true, mods=true, credits=true, help=true, multiplayer=true}
+local WORLD_BUTTONS = {{"Play", "return"}, {"Create", "c"}, {"Delete", "d"}, {"Back", "escape"}}
+local deleteArmed = false
+
+local function inRect(px, py, x, y, w, h)
+    return px >= x and px <= x + w and py >= y and py <= y + h
+end
+
+local function panelOpen()
+    return Crafting.open or Knapping.open or Pottery.open or Firepit.open or Pitkiln.open
+end
+
+local function handleTap(mx, my)
+    if gamestate == "menu" then
+        local startY = (base_height - (m.ceil(#menuItems / 2) * 70 - 30)) / 2
+        for i = 1, #menuItems do
+            local x = menuX + ((i - 1) % 2) * 190
+            local y = startY + floor((i - 1) / 2) * 70
+            if inRect(mx, my, x, y, 170, 40) then
+                selectedIndex = i
+                love.keypressed("return")
+                return true
             end
-            if action == "destroy" then
-                MobileUI.setMouseAction("destroy")
-                performMobileAction(action)
-            else
-                performMobileAction(action)
-            end
-            return
-        elseif MobileUI.isControlAt(mx, my) then
-            return
         end
+    elseif gamestate == "worldselect" then
+        if my >= base_height - 50 then
+            local button = WORLD_BUTTONS[min(4, floor(mx / (base_width / 4)) + 1)]
+            if button[2] == "d" and not deleteArmed then
+                deleteArmed = true
+            else
+                deleteArmed = false
+                love.keypressed(button[2])
+            end
+            return true
+        end
+        local i = floor((my - 80) / 35) + 1
+        if mx <= 370 and worldList[i] then
+            selectedWorldIndex, deleteArmed = i, false
+            return true
+        end
+    elseif gamestate == "game" and not Console.active then
+        if not pauseOpen then
+            if inRect(mx, my, base_width / 2 - 30, 0, 60, 44) then
+                love.keypressed("escape")
+                return true
+            end
+        else
+            local spacing = menuSpacing * 0.9
+            local i = floor((my - base_height * 0.35 + 4) / spacing) + 1
+            if pauseItems[i] and abs(mx - base_width / 2) <= 150 then
+                pauseSelected = i
+                love.keypressed("return")
+            end
+            return true
+        end
+    elseif gamestate == "gameover" then
+        local spacing = menuSpacing * 0.9
+        local i = floor((my - base_height * 0.45 + 4) / spacing) + 1
+        if gameOverItems[i] and abs(mx - base_width / 2) <= 150 then
+            gameOverSelected = i
+            love.keypressed("return")
+        end
+        return true
+    elseif PANEL_STATES[gamestate] and inRect(mx, my, base_width - 90, 5, 80, 34) then
+        love.keypressed("escape")
+        return true
+    end
+    return false
+end
+
+local function drawTouchButton(text, x, y, w, h)
+    lg.setColor(0, 0, 0, 0.75)
+    lg.rectangle("fill", x, y, w, h)
+    lg.setColor(1, 1, 1, 1)
+    lg.printf(text, x, y + (h - lg.getFont():getHeight()) / 2, w, "center")
+end
+
+local function drawTouchUI()
+    if gamestate == "worldselect" then
+        local w = base_width / 4
+        for i, button in ipairs(WORLD_BUTTONS) do
+            local text = (button[2] == "d" and deleteArmed) and "Sure?" or button[1]
+            drawTouchButton(text, (i - 1) * w + 2, base_height - 48, w - 4, 46)
+        end
+    elseif gamestate == "game" and not pauseOpen and not Console.active then
+        drawTouchButton(panelOpen() and "X" or "II", base_width / 2 - 22, 5, 44, 34)
+    elseif PANEL_STATES[gamestate] then
+        drawTouchButton("Back", base_width - 90, 5, 80, 34)
+    end
+end
+
+function love.mousepressed(mx, my, button, istouch)
+    if MobileUI.isMobile and button == 1 and handleTap(mx, my) then return end
+    if istouch and mobileControlsActive() then
+        Inventory:mousepressed(mx, my, button, itemTypes)
+        return
     end
 
     Pitkiln.lastMousePress = nil
@@ -1061,7 +1177,7 @@ function love.mousepressed(mx, my, button)
         if Inventory:mousepressed(mx, my, button, itemTypes) then return end
 
         local selected = Inventory:getSelected()
-        if button == 2 and selected and selected.type == "firestarter" then
+        if (button == 2 or MobileUI.isMobile) and selected and selected.type == "firestarter" then
             activateStation(openStation)
         end
         return
@@ -1276,16 +1392,6 @@ function love.mousepressed(mx, my, button)
 end
 
 function love.mousereleased(mx, my, button)
-    if MobileUI.isMobile then MobileUI.releaseMouseControls() end
-    if MobileUI.consumeSuppressedRelease(mx, my) then return end
-    if MobileUI.isMobile and MobileUI.isControlAt(mx, my) then
-        if MobileUI.actionAt(mx, my) == "destroy" then
-            MobileUI.setMouseAction(nil)
-        elseif MobileUI.actionAt(mx, my) == "jump" then
-            MobileUI.setMouseJump(false)
-        end
-        return
-    end
     if gamestate == "options" then
         OptMenu:mousereleased(mx, my, button)
     end
@@ -1318,7 +1424,6 @@ local fadeSpeed = 2
 function love.update(dt)
     local mx, my = love.mouse.getPosition()
     MobileUI.update(dt, mobileControlsActive(), performMobileAction)
-    love.timer.sleep(0.001)
     --Audio.update(dt)
     Transition.update(dt)
     Cursor.update(dt)
@@ -1328,7 +1433,7 @@ function love.update(dt)
         initializeMaterials()
         resetWorldFromMods()
     end
-    updateTileMeshes(true)
+    updateTileMeshes(gamestate == "worldselect")
     ModAPI.runHooks("update", dt, Map.baseplateTiles, Map.tileGrid)
     Console:installGlobalHooks()
     if visible_idk.cursor then love.mouse.setVisible(false) else love.mouse.setVisible(true) end
@@ -1411,8 +1516,7 @@ function love.update(dt)
             Particles.updateSmoke(dt)
             Particles.updateFire(dt)
             Achievement:update(dt)
-            updateDirtToGrass(dt)
-            updateWetSoil(dt)
+            updateSoil(dt)
             local dtSpeed = camera.speed * dt
             local lki = mobileKeyboard.isDown
             if camera.free then
@@ -1550,6 +1654,31 @@ end
 skyBox.load()
 nightCycle.load()
 
+local renderQueue, renderEntries, renderCount = {}, {}, 0
+local waterRun = {}
+local singleProp = {}
+
+local function pushEntry(depth, kind, obj)
+    renderCount = renderCount + 1
+    local entry = renderEntries[renderCount]
+    if not entry then
+        entry = {}
+        renderEntries[renderCount] = entry
+    end
+    entry.dist, entry.kind, entry.obj = depth, kind, obj
+    renderQueue[renderCount] = entry
+end
+
+local function addToQueue(obj, kind)
+    if not obj then return end
+    local sx, _, depth = camera:project3D(obj.x or 0, obj.y or 0, obj.z or 0)
+    if sx and depth and depth > 0 then pushEntry(depth, kind, obj) end
+end
+
+local function sortByDepth(a, b)
+    return a.dist > b.dist
+end
+
 function drawTiles(shaderOverride, tint)
     activeWorldShader = shaderOverride
     worldMeshDrawCount = 0
@@ -1575,66 +1704,62 @@ function drawTiles(shaderOverride, tint)
         verts.drawTerrainMesh(preloadedTerrainBatches[i].mesh, shaderOverride, camera)
     end
 
-    local renderQueue = {}
+    renderCount = 0
     local placementEntries = Placements.generate(camera, renderDistanceSq)
     for i = 1, preloadedTileCount do
         local water = preloadedTiles[i]
-        if water.mesh and water.isWater then
+        if water.isWater then
             local v = water.verts
             local wx = (v[0] + v[3] + v[6] + v[9]) * 0.25
             local wy = (v[1] + v[4] + v[7] + v[10]) * 0.25
             local wz = (v[2] + v[5] + v[8] + v[11]) * 0.25
             local _, _, depth = camera:project3D(wx, wy, wz)
             if depth then
-                renderQueue[#renderQueue + 1] = { dist = depth, kind = "water", obj = water }
+                pushEntry(depth, "water", water)
             end
         end
     end
-    local function getObjDepth(obj)
-        if not obj then return nil end
-        local ox, oy, oz = obj.x or 0, obj.y or 0, obj.z or 0
-        local sx, sy, sz = camera:project3D(ox, oy, oz)
-        if not sx or not sz or sz <= 0 then return nil end
-        return sz
+    for _, p in ipairs(Props.props) do
+        local dx, dz = p.x - countryball.x, p.z - countryball.z
+        if dx * dx + dz * dz <= 35 * 35 then addToQueue(p, "prop") end
     end
-
-    local function addToQueue(obj, kind)
-        local d = getObjDepth(obj)
-        if d then
-            renderQueue[#renderQueue + 1] = { dist = d, kind = kind, obj = obj }
-        end
-    end
-    for _, p in ipairs(Props.props) do addToQueue(p, "prop") end
     for _, mob in ipairs(mobs.entities) do addToQueue(mob, "mob") end
     for _, item in ipairs(itemsOnGround) do addToQueue(item, "item") end
     addToQueue(countryball, "player")
     for _, rp in pairs(countryball.remotePlayers) do addToQueue(rp, "remotePlayer") end
     for i = 1, #placementEntries do addToQueue(placementEntries[i], "placement") end
 
-    table.sort(renderQueue, function(a, b)
-        return a.dist > b.dist
-    end)
+    for i = #renderQueue, renderCount + 1, -1 do renderQueue[i] = nil end
+    table.sort(renderQueue, sortByDepth)
+    local waterCount = 0
+    local function flushWater()
+        if waterCount == 0 then return end
+        lg.setColor(activeWorldTint[1], activeWorldTint[2], activeWorldTint[3], activeWorldTint[4])
+        lg.setDepthMode("lequal", false)
+        verts.drawWaterRun(waterRun, waterCount, materials.waterSmall, shaderOverride, camera)
+        lg.setDepthMode("lequal", true)
+        waterCount = 0
+    end
 
     for _, entry in ipairs(renderQueue) do
         local e = entry.obj
+        if entry.kind ~= "water" then flushWater() end
         if entry.kind == "tile" then
             lg.setColor(1, 1, 1, 1)
             lg.draw(e.mesh)
         elseif entry.kind == "terrainBatch" then
             verts.drawTerrainMesh(e.mesh, shaderOverride, camera)
         elseif entry.kind == "water" then
-            local uv = e.uvOffset
-            lg.setColor(activeWorldTint[1], activeWorldTint[2], activeWorldTint[3], activeWorldTint[4])
-            lg.setDepthMode("lequal", false)
-            verts.drawWaterMesh(e.mesh, uv.u, uv.v, shaderOverride, camera)
-            lg.setDepthMode("lequal", true)
+            waterCount = waterCount + 1
+            waterRun[waterCount] = e
         elseif entry.kind == "placement" then
             lg.setColor(1, 1, 1, 1)
             for faceIndex = 1, #e.faces do
                 drawPlacementFace(e, faceIndex)
             end
         elseif entry.kind == "prop" then
-            Props.drawProps({e}, drawWithStencil, drawWorldQuad)
+            singleProp[1] = e
+            Props.drawProps(singleProp, drawWithStencil, drawWorldQuad)
         elseif entry.kind == "item" then
             local img = ItemsModule.getItemImage(e.type)
             drawWithStencil(e.x, e.y, e.z, img, false)
@@ -1648,6 +1773,10 @@ function drawTiles(shaderOverride, tint)
             mobs.draw(drawWithStencil, e)
         end
     end
+
+    flushWater()
+    for i = 1, renderCount do renderEntries[i].obj = nil end
+    singleProp[1] = nil
 
     Particles.drawSmoke(drawWithStencil)
     Particles.drawFire(drawWithStencil)
@@ -1693,7 +1822,9 @@ function mainGame()
     lg.setDepthMode("lequal", true)
     drawTiles()
     lg.setDepthMode()
-    local tile, cx, cy, cz = getTileUnderCursor(love.mouse.getX(), love.mouse.getY())
+    local tile, cx, cy, cz = getTileUnderCursor(
+        MobileUI.isMobile and select(1, MobileUI.getAim()) or love.mouse.getX(),
+        MobileUI.isMobile and select(2, MobileUI.getAim()) or love.mouse.getY())
     if tile then
         local sx, sy, sz = camera:project3D(cx, cy + 0.05, cz)
         if sx then
@@ -1920,6 +2051,7 @@ function love.draw()
     if mobileControlsActive() then
         MobileUI.draw()
     end
+    if MobileUI.isMobile then drawTouchUI() end
 end
 function love.load()
     camera:updateProjectionConstants(love.graphics.getDimensions())
@@ -1954,11 +2086,11 @@ function love.load()
             end
             Map.baseplateTiles._tileChunks = tileChunks
         end
-        loadWorldState(currentWorldName, 1000)
+        loadWorldState(currentWorldName)
     else
         Map.createBaseplate(bw, bh, Map.mapSeed, "normal", materials, Placements)
         Props.clearProps()
-        Props.spawnProps(1250, bw, bh, getTileAt)
+        Props.spawnProps(propCount, bw, bh, getTileAt)
         mobs.spawnRandom(bw, bh, getTileAt)
     end
     Cursor.load()
@@ -1999,7 +2131,8 @@ function switchSong(name)
     Audio.switchSong(name)
 end
 
-function love.mousemoved(x, y, dx, dy)
+function love.mousemoved(x, y, dx, dy, istouch)
+    if istouch and MobileUI.isMobile then return end
     if camera.freeLook then
         camera.yaw = camera.yaw - dx * 0.5 * camera.sensitivity
         camera.pitch = camera.pitch - dy * 0.3 * camera.sensitivity
@@ -2009,20 +2142,24 @@ function love.mousemoved(x, y, dx, dy)
 end
 
 function love.touchpressed(id, x, y)
-    if not mobileControlsActive() then return end
-    local consumed, action = MobileUI.touchpressed(id, x, y)
-    if consumed and action then
-        MobileUI.noteAction(x, y)
-        if action ~= "jump" then performMobileAction(action) end
+    if MobileUI.isMobile and gamestate == "game" and not pauseOpen and not Console.active then
+        local slot = Inventory:slotAt(x, y)
+        if slot then
+            Inventory:selectSlot(slot, itemTypes)
+            return
+        end
     end
+    if not mobileControlsActive() then return end
+    local _, action = MobileUI.touchpressed(id, x, y)
+    if action and action ~= "jump" then performMobileAction(action) end
 end
 
 function love.touchmoved(id, x, y, dx, dy)
     MobileUI.touchmoved(id, x, y, dx, dy, camera)
 end
 
-function love.touchreleased(id)
-    MobileUI.touchreleased(id)
+function love.touchreleased(id, x, y)
+    MobileUI.touchreleased(id, x, y)
 end
 
 function love.wheelmoved(x, y)
@@ -2141,7 +2278,7 @@ function love.keypressed(key)
             return
         end
         if key == "escape" and Crafting.open then
-            Crafting.open = false
+            Crafting:toggle()
             return
         end
         if key == "escape" and Pottery.open then

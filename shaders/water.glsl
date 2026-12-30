@@ -1,12 +1,8 @@
-#ifdef GL_ES
-precision highp float;
-#endif
-
+#ifdef VERTEX
 uniform vec3 cameraPosition;
 uniform vec4 cameraRotation;
+//xy = precomputed (f/aspect, f)
 uniform vec2 cameraProjection;
-uniform float time;
-uniform vec2 uvOffset;
 
 const float NEAR = 0.1;
 const float FAR = 100.0;
@@ -20,17 +16,20 @@ vec4 position(mat4 transform_projection, vec4 vertex_position) {
     float y1 = delta.y * cameraRotation.z - z1 * cameraRotation.w;
     float z2 = delta.y * cameraRotation.w + z1 * cameraRotation.z;
     float clipZ = CLIP_A * z2 - CLIP_B;
-    return vec4(
-        x1 * cameraProjection.x,
-        y1 * cameraProjection.y,
-        clipZ,
-        z2
-    );
+    return vec4(x1 * cameraProjection.x, y1 * cameraProjection.y, clipZ, z2);
 }
+#endif
+
+#ifdef PIXEL
+#if defined(GL_ES) && defined(GL_FRAGMENT_PRECISION_HIGH)
+uniform highp float time;
+#else
+uniform float time;
+#endif
+uniform vec2 uvOffset;
 
 vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     vec2 wave = vec2(sin((tc.y + time) * 6.0), cos((tc.x + time) * 6.0)) * 0.02;
-    vec2 tc2 = tc + uvOffset + wave;
-    vec4 pix = Texel(tex, tc2);
-    return pix * color;
+    return Texel(tex, tc + uvOffset + wave) * color;
 }
+#endif

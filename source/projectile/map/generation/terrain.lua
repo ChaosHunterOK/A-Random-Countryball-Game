@@ -8,9 +8,6 @@ local utils = require("source.utils.utils")
 local Cave = require(proj .. "cave")
 local Underwater = require(proj .. "underwater")
 
-local glOk, glcompat = pcall(require, "source.gl.opengles2")
-if not glOk then glcompat = nil end
-
 local Terrain = {}
 Terrain.shader = Verts.loadShader("shaders/terrain.glsl")
 
@@ -218,6 +215,8 @@ local function writeQuad(tex, bucket, batch, q)
         Verts.copyVertexData(grown.ptr, batch.ptr, batch.quadCount * 4)
         grown.quadCount = batch.quadCount
         Verts.batches[tex][bucket] = grown
+        batch.mesh:release()
+        if type(batch.data) == "userdata" then batch.data:release() end
         batch = grown
     end
 
@@ -318,10 +317,8 @@ function Terrain.buildBatches(visibleQuads, fallback)
 end
 
 function Terrain.draw(mesh, shaderOverride, camera)
-    if glcompat then
-        glcompat.enable(glcompat.GL_CULL_FACE)
-        glcompat.cullFace(glcompat.GL_BACK)
-    end
+    local previousCull = lg.getMeshCullMode()
+    lg.setMeshCullMode("none")
     local previousShader = lg.getShader()
     local shader = shaderOverride or Terrain.shader
     if shader then
@@ -334,9 +331,7 @@ function Terrain.draw(mesh, shaderOverride, camera)
     lg.draw(mesh)
     if shaderOverride then shaderOverride:send("useTerrainProjection", false) end
     if previousShader then lg.setShader(previousShader) else lg.setShader() end
-    if glcompat then
-        glcompat.disable(glcompat.GL_CULL_FACE)
-    end
+    lg.setMeshCullMode(previousCull)
 end
 
 return Terrain

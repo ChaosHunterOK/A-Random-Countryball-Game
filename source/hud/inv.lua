@@ -111,11 +111,32 @@ local function getScale()
     return scale
 end
 
+function Inventory:startX(scale)
+    if self.centered then
+        local barW = self.invBar:getWidth() * scale
+        return (lg.getWidth() - self.maxSlots * barW - (self.maxSlots - 1) * 8 * scale) / 2
+    end
+    return 10 * scale
+end
+
+function Inventory:slotAt(mx, my)
+    local scale = getScale()
+    local barW, barH = self.invBar:getWidth() * scale, self.invBar:getHeight() * scale
+    local startY = lg.getHeight() - barH - 10 * scale
+    for i = 1, self.maxSlots do
+        local x = self:startX(scale) + (i - 1) * (barW + 8 * scale)
+        local y = startY + self.slotYOffsets[i] * scale
+        if mx >= x and mx <= x + barW and my >= y and my <= y + barH + 10 * scale then
+            return i
+        end
+    end
+end
+
 function Inventory:draw(itemTypes)
     local scale = getScale()
     local barW, barH = self.invBar:getWidth()*scale, self.invBar:getHeight()*scale
     local spacing = 8 * scale
-    local startX, startY = 10*scale, lg.getHeight() - barH - 10*scale
+    local startX, startY = self:startX(scale), lg.getHeight() - barH - 10*scale
     local mx, my = love.mouse.getPosition()
     self.hoveredItem = nil
 
@@ -209,7 +230,7 @@ function Inventory:mousepressed(mx, my, button, itemTypes, crafting)
     local barWidth = self.invBar:getWidth() * scale
     local barHeight = self.invBar:getHeight() * scale
     local spacing = 8 * scale
-    local startX = 10 * scale
+    local startX = self:startX(scale)
     local startY = lg.getHeight() - barHeight - 10 * scale
 
     for i = 1, self.maxSlots do
@@ -290,14 +311,14 @@ function Inventory:mousereleased(mx, my, button, itemsModule, countryball, craft
     local barWidth = self.invBar:getWidth() * scale
     local barHeight = self.invBar:getHeight() * scale
     local spacing = 8 * scale
-    local startX = 10 * scale
+    local startX = self:startX(scale)
     local startY = lg.getHeight() - barHeight - 10 * scale
     local insideInventory = false
 
     for i = 1, self.maxSlots do
         local x = startX + (i-1)*(barWidth + spacing)
         local y = startY + self.slotYOffsets[i]*scale
-        if mx >= x and mx <= x + barWidth and my >= y and my <= y+barHeight then
+        if mx >= x and mx <= x + barWidth and my >= y and my <= y+barHeight + 10*scale then
             insideInventory = true
             if self.items[i] and self.items[i].type == self.heldItem then
                 local stackLimit = itemsModule and itemsModule.itemTypes and itemsModule.itemTypes[self.heldItem] and itemsModule.itemTypes[self.heldItem].stack or 64

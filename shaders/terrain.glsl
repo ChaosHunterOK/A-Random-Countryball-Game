@@ -1,7 +1,4 @@
-#ifdef GL_ES
-precision highp float;
-#endif
-
+#ifdef VERTEX
 uniform vec3 cameraPosition;
 uniform vec4 cameraRotation;
 //xy = precomputed (f/aspect, f)
@@ -19,15 +16,12 @@ vec4 position(mat4 transform_projection, vec4 vertex_position) {
     float y1 = delta.y * cameraRotation.z - z1 * cameraRotation.w;
     float z2 = delta.y * cameraRotation.w + z1 * cameraRotation.z;
     float clipZ = CLIP_A * z2 - CLIP_B;
-    return vec4(
-        x1 * cameraProjection.x,
-        y1 * cameraProjection.y,
-        clipZ,
-        z2
-    );
+    return vec4(x1 * cameraProjection.x, y1 * cameraProjection.y, clipZ, z2);
 }
+#endif
 
+#ifdef PIXEL
 vec4 effect(vec4 color, Image tex, vec2 texture_coords, vec2 screen_coords) {
-    vec4 pixel = Texel(tex, texture_coords);
-    return vec4(pixel.rgb * color.rgb, pixel.a * color.a);
+    return Texel(tex, texture_coords) * color;
 }
+#endif

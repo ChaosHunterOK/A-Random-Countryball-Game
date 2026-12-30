@@ -188,9 +188,11 @@ local function projectQuadToBuf(camera, v1, v2, v3, v4, buf)
     local sx4, sy4, sz4 = (x1 * inv / aspect) * hw + hw, (-y1 * inv) * hh + hh, z2
 
     local screenW, screenH = hw * 2, hh * 2
-    if (sx1 < 0 and sx2 < 0 and sx3 < 0 and sx4 < 0) or
+    local mx, my = screenW * 0.2, screenH * 0.2
+    screenW, screenH = screenW + mx, screenH + my
+    if (sx1 < -mx and sx2 < -mx and sx3 < -mx and sx4 < -mx) or
        (sx1 > screenW and sx2 > screenW and sx3 > screenW and sx4 > screenW) or
-       (sy1 < 0 and sy2 < 0 and sy3 < 0 and sy4 < 0) or
+       (sy1 < -my and sy2 < -my and sy3 < -my and sy4 < -my) or
        (sy1 > screenH and sy2 > screenH and sy3 > screenH and sy4 > screenH) then
         return false
     end
@@ -300,9 +302,9 @@ function Verts.generate(tiles, camera, renderDistanceSq, tileGrid, materials)
     return result_table
 end
 
-function Verts.buildBatches(visibleQuads, fallback)
+function Verts.buildBatches(visibleQuads, fallback, batchedWater)
     local drawList, drawCount = Terrain.buildBatches(visibleQuads, fallback)
-    local transparent, transparentCount = Water.buildTransparent(visibleQuads, fallback)
+    local transparent, transparentCount = Water.buildTransparent(visibleQuads, fallback, batchedWater)
     return transparent, transparentCount, drawList, drawCount
 end
 
@@ -316,6 +318,10 @@ end
 
 function Verts.drawWaterMesh(mesh, uvU, uvV, shaderOverride, camera)
     return Water.draw(mesh, uvU, uvV, shaderOverride, camera)
+end
+
+function Verts.drawWaterRun(quads, count, fallback, shaderOverride, camera)
+    return Water.drawRun(quads, count, fallback, shaderOverride, camera)
 end
 
 function Verts.setTime(t)

@@ -121,7 +121,7 @@ local function getOrCreateTransparentMesh(i)
     return mesh, md
 end
 
-function Water.buildTransparent(visibleQuads, fallback)
+function Water.buildTransparent(visibleQuads, fallback, batched)
     local count = 0
     for i = 1, #visibleQuads do
         local q = visibleQuads[i]
@@ -132,6 +132,14 @@ function Water.buildTransparent(visibleQuads, fallback)
     end
 
     for i = count + 1, #transparentPool do transparentPool[i] = nil end
+    if batched then
+        for i = 1, count do
+            local q = transparentPool[i]
+            q.mesh = nil
+            q.uvOffset.u, q.uvOffset.v = 0, 0
+        end
+        return transparentPool, count
+    end
     table.sort(transparentPool, sortByDistDesc)
 
     for i = 1, count do
@@ -150,6 +158,8 @@ function Water.buildTransparent(visibleQuads, fallback)
 end
 
 function Water.draw(mesh, uvU, uvV, shaderOverride, camera)
+    local previousCull = lg.getMeshCullMode()
+    lg.setMeshCullMode("none")
     local previousShader = lg.getShader()
     local shader = shaderOverride or Water.shader
     if shaderOverride then
@@ -162,9 +172,82 @@ function Water.draw(mesh, uvU, uvV, shaderOverride, camera)
     lg.draw(mesh)
     if shaderOverride then shaderOverride:send("useTerrainProjection", false) end
     if previousShader then lg.setShader(previousShader) else lg.setShader() end
+    lg.setMeshCullMode(previousCull)
+end
+
+local runBatches = {}
+
+local function getRunBatch(tex, needed)
+    local batch = runBatches[tex]
+    if batch and batch.capacity >= needed then return batch end
+    local old = batch
+    local capacity = batch and batch.capacity or 64
+    while capacity < needed do capacity = capacity * 2 end
+    local data, ptr = Verts.newVertexData(capacity * 4)
+    local mesh = lg.newMesh(VFORMAT, capacity * 4, "triangles", "stream")
+    local map = {}
+    for i = 0, capacity - 1 do
+        local base, o = i * 4, i * 6
+        map[o+1], map[o+2], map[o+3] = base+1, base+2, base+3
+        map[o+4], map[o+5], map[o+6] = base+1, base+3, base+4
+    end
+    mesh:setVertexMap(map)
+    ensureWrap(tex)
+    mesh:setTexture(tex)
+    batch = {mesh = mesh, data = data, ptr = ptr, capacity = capacity, count = 0}
+    runBatches[tex] = batch
+    if old then
+        old.mesh:release()
+        if type(old.data) == "userdata" then old.data:release() end
+    end
+    return batch
+end
+
+local runTextures, perTexture = {}, {}
+
+function Water.drawRun(quads, count, fallback, shaderOverride, camera)
+    local textureCount = 0
+    for i = 1, count do
+        local tex = quads[i].texture or fallback
+        if not perTexture[tex] then
+            textureCount = textureCount + 1
+            runTextures[textureCount] = tex
+            perTexture[tex] = 0
+        end
+        perTexture[tex] = perTexture[tex] + 1
+    end
+
+    for t = 1, textureCount do
+        local tex = runTextures[t]
+        local batch = getRunBatch(tex, perTexture[tex])
+        batch.count = 0
+        for i = 1, count do
+            local q = quads[i]
+            if (q.texture or fallback) == tex then
+                Verts.writeQuadVerts(batch.ptr, batch.count * 4, q, WATER_ALPHA)
+                batch.count = batch.count + 1
+            end
+        end
+        batch.mesh:setVertices(batch.data, 1, batch.count * 4)
+        batch.mesh:setDrawRange(1, batch.count * 6)
+        if not shaderOverride then Verts.sendCameraUniforms(Water.shader, camera) end
+        Water.draw(batch.mesh, (scrollU * 2) % 1, (scrollV * 2) % 1, shaderOverride, camera)
+        perTexture[tex] = nil
+        runTextures[t] = nil
+    end
+end
+
+local function updateScroll(t)
+    local u, v = 0, 0
+    for i = 1, WN do
+        u = u + (waveUvSpeed[i] * waveDirX[i])
+        v = v + (waveUvSpeed[i] * waveDirZ[i])
+    end
+    scrollU, scrollV = (u * t) % 1, (v * t) % 1
 end
 
 function Water.setTime(t)
+    updateScroll(t)
     if Water.shader then
         pcall(Water.shader.send, Water.shader, "time", t)
     end

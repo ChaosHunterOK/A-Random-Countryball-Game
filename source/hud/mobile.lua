@@ -1,4 +1,5 @@
 local love = require "love"
+local utils = require("source.utils.utils")
 local lg = love.graphics
 
 local MobileUI = {
@@ -20,11 +21,9 @@ local actionImages = {
 local touches = {}
 local joystickId
 local joystickX, joystickY = 0, 0
-local mouseAction
-local mouseJump = false
 local destroyTimer = 0
-local suppressedPress
-local suppressedRelease
+local lookStarts = {}
+local aimX, aimY
 
 local function layout()
     local w, h = lg.getDimensions()
@@ -37,6 +36,7 @@ local function layout()
         buttons = {
             {action = "destroy", x = w - size * 1.08, y = h - size * 2.75},
             {action = "place", x = w - size * 2.65, y = h - size * 1.25},
+            {action = "craft", label = "Craft", x = w - size * 1.08, y = h - size * 4.2},
             {action = "jump", x = w - size * 1.08, y = h - size * 1.35, size = size * 1.75},
         },
         buttonSize = size * 1.2,
@@ -87,13 +87,9 @@ function MobileUI.touchpressed(id, x, y)
         return true, action
     end
 
-    local w, h = lg.getDimensions()
-    if x >= w * 0.45 and y < h - positions.buttonSize * 2 then
-        touches[id] = "look"
-        suppressedPress = {x = x, y = y, untilTime = love.timer.getTime() + 0.25}
-        return true
-    end
-    return false
+    touches[id] = "look"
+    lookStarts[id] = {x = x, y = y}
+    return true
 end
 
 function MobileUI.touchmoved(id, x, y, dx, dy, camera)
@@ -113,17 +109,27 @@ function MobileUI.touchmoved(id, x, y, dx, dy, camera)
     end
 end
 
-function MobileUI.touchreleased(id)
+function MobileUI.touchreleased(id, x, y)
     if touches[id] == "joystick" then
         joystickId = nil
         joystickX, joystickY = 0, 0
     end
+    local start = lookStarts[id]
+    if start and x and y > 50 and (x - start.x) ^ 2 + (y - start.y) ^ 2 < 15 ^ 2 then
+        aimX, aimY = x, y
+    end
+    lookStarts[id] = nil
     touches[id] = nil
+end
+
+function MobileUI.getAim()
+    if aimX then return aimX, aimY end
+    local w, h = lg.getDimensions()
+    return w * 0.5, h * 0.5
 end
 
 function MobileUI.isDown(key)
     if key == "space" then
-        if mouseJump then return true end
         for _, action in pairs(touches) do
             if action == "jump" then return true end
         end
@@ -136,58 +142,17 @@ function MobileUI.isDown(key)
     return false
 end
 
-function MobileUI.noteAction(x, y)
-    suppressedPress = {x = x, y = y, untilTime = love.timer.getTime() + 0.25}
-end
-
-function MobileUI.consumeSuppressedPress(x, y)
-    if suppressedPress and love.timer.getTime() <= suppressedPress.untilTime
-        and math.abs(suppressedPress.x - x) < 2
-        and math.abs(suppressedPress.y - y) < 2 then
-        suppressedPress = nil
-        suppressedRelease = {x = x, y = y, untilTime = love.timer.getTime() + 1}
-        return true
-    end
-    return false
-end
-
-function MobileUI.consumeSuppressedRelease(x, y)
-    if suppressedRelease and love.timer.getTime() <= suppressedRelease.untilTime
-        and math.abs(suppressedRelease.x - x) < 2
-        and math.abs(suppressedRelease.y - y) < 2 then
-        suppressedRelease = nil
-        return true
-    end
-    return false
-end
-
-function MobileUI.setMouseAction(action)
-    mouseAction = action
-    if action == "destroy" then destroyTimer = 0 end
-end
-
-function MobileUI.setMouseJump(isDown)
-    mouseJump = isDown
-end
-
-function MobileUI.releaseMouseControls()
-    mouseAction, mouseJump = nil, false
-end
-
 function MobileUI.update(dt, enabled, dispatchAction)
     if not enabled then
         for id in pairs(touches) do MobileUI.touchreleased(id) end
-        MobileUI.releaseMouseControls()
         return
     end
 
-    local destroying = mouseAction == "destroy"
-    if not destroying then
-        for _, action in pairs(touches) do
-            if action == "destroy" then
-                destroying = true
-                break
-            end
+    local destroying = false
+    for _, action in pairs(touches) do
+        if action == "destroy" then
+            destroying = true
+            break
         end
     end
     if destroying then
@@ -214,9 +179,20 @@ function MobileUI.draw()
         local size = button.size or positions.buttonSize
         lg.draw(MobileUI.button, button.x, button.y, 0, size / MobileUI.button:getWidth(), size / MobileUI.button:getHeight(), MobileUI.button:getWidth() * 0.5, MobileUI.button:getHeight() * 0.5)
         local icon = actionImages[button.action]
-        local iconSize = size * 0.4
-        lg.draw(icon, button.x, button.y, 0, iconSize / icon:getWidth(), iconSize / icon:getHeight(), icon:getWidth() * 0.5, icon:getHeight() * 0.5)
+        if icon then
+            local iconSize = size * 0.4
+            lg.draw(icon, button.x, button.y, 0, iconSize / icon:getWidth(), iconSize / icon:getHeight(), icon:getWidth() * 0.5, icon:getHeight() * 0.5)
+        else
+            local font = lg.getFont()
+            local k = math.min(1, size * 0.75 / font:getWidth(button.label))
+            utils.drawTextWithBorder(button.label, button.x, button.y, 0, k, k, font:getWidth(button.label) * 0.5, font:getHeight() * 0.5)
+        end
     end
+    local ax, ay = MobileUI.getAim()
+    lg.setColor(1, 1, 1, 0.9)
+    lg.setLineWidth(2)
+    lg.circle("line", ax, ay, 9)
+    lg.circle("fill", ax, ay, 2)
     lg.pop()
 end
 
